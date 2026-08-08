@@ -20,13 +20,48 @@ enforced in code, surfaced in the UI, and repeated in the agent's prompt.
 | Part of the dataset | Status | Where it comes from |
 |---|---|---|
 | Lake Sevan level, releases, tunnel inflow; reservoir fill | **Official** | State Water Cadastre, Ministry of Environment |
+| Lake Sevan water-quality status classes, 2022–23 (379 records) | **Official** | Ministry of Environment via Open Data Armenia |
+| Yerevan water supply, sewerage, storm drains, 12 districts | **Official** | Yerevan Municipality GIS |
+| National water withdrawal, water stress, 1992–2020 | **Official** / estimated / imputed | FAO AQUASTAT |
 | Administrative boundaries (country, 11 marzes) | **Secondary** | geoBoundaries (CC BY 4.0) |
 | 121 named rivers | **Secondary** | OpenStreetMap via Overpass (ODbL) |
 | 53 lakes and ponds, 38 reservoirs | **Secondary** | OpenStreetMap via Overpass (ODbL) |
 | 1,506 river reaches — discharge, catchment, flow topology | **Secondary** | HydroRIVERS v1.0 (HydroSHEDS) |
+| 53 weather stations, measured temperature, snow, rain (157k records) | **Secondary**, *gauged* | NOAA GHCN-Daily (public domain) |
+| Rainfall vs 1981– baseline, per marz (27.5k records) | **Secondary** | CHIRPS via HDX (CC BY 4.0) |
+| 260 aquifer and groundwater-zone polygons | **Secondary** | UNEP/GRID-Geneva & REC Caucasus GeoNode |
+| 893 Yerevan public drinking fountains | **Secondary** | Acopian Center, AUA |
 | 44 observation points | **Derived** | Real OSM towns placed on real named rivers |
 | Daily precipitation, 2023–2025 (48,224 records) | **Secondary** | ERA5-Land reanalysis via Open-Meteo |
 | Daily river discharge — *not in this snapshot, see below* | **Secondary** | GloFAS v4 via Open-Meteo |
+
+### Measured, modelled, or neither
+
+Three words are kept apart everywhere in this project, because blurring them is
+how a map turns into a lie:
+
+- **Gauged** — someone took a reading. The `gauges` layer (NOAA GHCN) and the
+  cadastre's Sevan figures. These may be called *measured*.
+- **Modelled** — ERA5-Land, GloFAS, CHIRPS. Real physics constrained by
+  observations, reported as real, but never called *measured*.
+- **Derived** — the `stations` layer's positions, computed by this project.
+
+The `gauges` and `stations` layers are deliberately separate, with separate
+feature kinds, so nothing can quietly present one as the other. `stations` are
+places we decided to sample a model; `gauges` are places with an instrument.
+
+**Rainfall now has a baseline.** The `precip_*_normal_mm` metrics are the
+1981-present long-term average and `precip_*_anomaly_pct` is rainfall as a
+percentage of it. That is what lets the agent say a dry spell is *unusual*
+rather than merely dry — and it does not have to compute the baseline itself,
+which is the kind of arithmetic that should never be left to a model.
+
+**What the new data still cannot say.** Groundwater has extent but no level,
+volume or trend — nothing here shows whether an aquifer is declining. Yerevan's
+utility layers are general-plan schematics, not an asset register, so counts
+describe the plan and not every pipe. AQUASTAT figures are national and cannot
+be apportioned to a marz. Water quality exists for Lake Sevan alone, for
+fourteen months, as an ordinal class with no laboratory numbers behind it.
 
 **All geometry is real.** Lengths, areas, distances, catchment sizes and "what
 is inside this region" are real facts about real geography.
@@ -133,6 +168,20 @@ it is only needed to refresh from upstream.
 ```bash
 python scripts/fetch_raw_data.py && python scripts/build_seed_data.py && python scripts/fetch_observations.py && python scripts/fetch_cadastre.py
 ```
+
+The wider data bank is fetched by one script per source, each independent —
+run any one without touching the others:
+
+```bash
+python scripts/fetch_ghcn.py && python scripts/fetch_chirps.py && python scripts/fetch_geonode.py && python scripts/fetch_yerevan.py && python scripts/fetch_aquastat.py && python scripts/fetch_sevan_quality.py
+```
+
+Each follows the pattern `fetch_cadastre.py` established: keep a dated raw
+snapshot under `$OPENWATER_DATA_ROOT/raw`, write rows to
+`data/seed/observations_<source>.csv` or a new layer GeoJSON, and register the
+source and its metrics from the same script. The datastore globs
+`observations*.csv`, so a new source is a new file and a failed fetch cannot
+corrupt data that already loaded.
 
 The three stages are separate on purpose: `fetch_raw_data` downloads upstream
 extracts (~80 MB including HydroRIVERS), `build_seed_data` is offline and

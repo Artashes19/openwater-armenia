@@ -3,30 +3,43 @@ import { fetchLayer } from './api';
 import type { LayerName } from './types';
 
 export const LAYER_ORDER: LayerName[] = [
-  'admin', 'reaches', 'rivers', 'lakes', 'reservoirs', 'stations',
+  'admin', 'districts', 'groundwater', 'reaches', 'rivers', 'lakes', 'reservoirs',
+  'utilities', 'stations', 'gauges',
 ];
 
 export const LAYER_LABELS: Record<LayerName, string> = {
   admin: 'Administrative areas',
+  districts: 'Yerevan districts',
+  groundwater: 'Groundwater & aquifers',
   reaches: 'Flow network (by discharge)',
   rivers: 'Rivers',
   lakes: 'Lakes & ponds',
   reservoirs: 'Reservoirs',
-  stations: 'Observation points',
+  utilities: 'Water infrastructure (Yerevan)',
+  stations: 'Observation points (derived)',
+  gauges: 'Weather stations (measured)',
 };
 
 export const LAYER_COLORS: Record<LayerName, string> = {
   admin: '#8fa3bf',
+  districts: '#b08fd0',
+  groundwater: '#9a7b4f',
   reaches: '#6fd4ff',
   rivers: '#4aa3df',
   lakes: '#2f7fd1',
   reservoirs: '#27c2b0',
+  utilities: '#e2657f',
   stations: '#f0a63a',
+  gauges: '#f5e05a',
 };
 
 // The flow network is dense and unnamed, so it starts hidden; the named OSM
-// river layer is the better default view.
-export const DEFAULT_HIDDEN: LayerName[] = ['reaches'];
+// river layer is the better default view. The city and subsurface layers are
+// hidden too: they are dense, cover only part of the country, and would bury
+// the national picture if they came up switched on.
+export const DEFAULT_HIDDEN: LayerName[] = [
+  'reaches', 'groundwater', 'utilities', 'districts',
+];
 
 const ARMENIA_BOUNDS: [number, number, number, number] = [43.4, 38.8, 46.7, 41.4];
 
@@ -90,19 +103,54 @@ export async function createMap(
     LAYER_ORDER.filter((layer) => !DEFAULT_HIDDEN.includes(layer)),
   );
 
-  const loaded = await Promise.all(LAYER_ORDER.map((layer) => fetchLayer(layer)));
-  LAYER_ORDER.forEach((layer, index) => {
-    const collection = loaded[index];
+  const empty: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
+
+  const indexCollection = (layer: LayerName, collection: GeoJSON.FeatureCollection) => {
     collections.set(layer, collection);
     for (const feature of collection.features) {
       const id = (feature.properties as { id?: string } | null)?.id;
       if (id) featureIndex.set(id, feature);
     }
-    map.addSource(layer, { type: 'geojson', data: collection });
+  };
+
+  // Only the layers that start visible get their geometry now. Loading all ten
+  // eagerly pushed ~174k vertices into GPU buffers on page load, which was
+  // enough to lose the WebGL context — and once a page loses it, Chrome blocks
+  // it from getting another. Hidden layers get an empty source of the right
+  // name so the style below is valid; their data arrives on first toggle.
+  const eager = LAYER_ORDER.filter((layer) => !DEFAULT_HIDDEN.includes(layer));
+  const loaded = await Promise.all(eager.map((layer) => fetchLayer(layer)));
+  eager.forEach((layer, index) => indexCollection(layer, loaded[index]));
+
+  const pending = new Map<LayerName, Promise<void>>();
+  const ensureLoaded = (layer: LayerName): Promise<void> => {
+    if (collections.has(layer)) return Promise.resolve();
+    let inflight = pending.get(layer);
+    if (!inflight) {
+      inflight = fetchLayer(layer)
+        .then((collection) => {
+          indexCollection(layer, collection);
+          const source = map.getSource(layer) as maplibregl.GeoJSONSource | undefined;
+          source?.setData(collection);
+        })
+        .catch((error) => {
+          // A failed deferred load must not leave the layer permanently stuck.
+          pending.delete(layer);
+          throw error;
+        });
+      pending.set(layer, inflight);
+    }
+    return inflight;
+  };
+
+  LAYER_ORDER.forEach((layer) => {
+    map.addSource(layer, {
+      type: 'geojson',
+      data: collections.get(layer) ?? empty,
+    });
   });
 
   // Region, highlight and result overlays are always present but start empty.
-  const empty: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
   map.addSource('region', { type: 'geojson', data: empty });
   map.addSource('highlight', { type: 'geojson', data: empty });
   map.addSource('result', { type: 'geojson', data: empty });
@@ -111,8 +159,9 @@ export async function createMap(
   addOverlayLayers(map);
 
   const interactive = [
-    'admin-fill', 'reaches-line', 'rivers-line', 'lakes-fill',
-    'reservoirs-fill', 'stations-circle',
+    'admin-fill', 'districts-fill', 'groundwater-fill', 'reaches-line',
+    'rivers-line', 'lakes-fill', 'reservoirs-fill', 'utilities-fill',
+    'utilities-line', 'utilities-circle', 'stations-circle', 'gauges-circle',
   ];
 
   map.on('click', (event) => {
@@ -138,6 +187,9 @@ export async function createMap(
     setLayerVisible(layer, isVisible) {
       if (isVisible) visible.add(layer);
       else visible.delete(layer);
+      // Fetch on first reveal. The toggle itself stays synchronous; the
+      // geometry appears when it arrives.
+      if (isVisible) void ensureLoaded(layer);
       for (const id of layerIdsFor(layer)) {
         if (map.getLayer(id)) {
           map.setLayoutProperty(id, 'visibility', isVisible ? 'visible' : 'none');
@@ -158,10 +210,27 @@ export async function createMap(
     },
 
     setHighlight(featureIds) {
-      const features = featureIds
-        .map((id) => featureIndex.get(id))
-        .filter((f): f is GeoJSON.Feature => Boolean(f));
+      const collect = () =>
+        featureIds
+          .map((id) => featureIndex.get(id))
+          .filter((f): f is GeoJSON.Feature => Boolean(f));
+
+      const features = collect();
       setData('highlight', { type: 'FeatureCollection', features });
+
+      // The agent can name a feature from a layer the user never opened, so
+      // its geometry is not in the index yet. Pull in whatever is still
+      // deferred and redraw, rather than silently highlighting nothing.
+      if (features.length < featureIds.length) {
+        const missing = LAYER_ORDER.filter((layer) => !collections.has(layer));
+        if (missing.length) {
+          void Promise.all(missing.map((layer) => ensureLoaded(layer)))
+            .then(() => setData('highlight', { type: 'FeatureCollection', features: collect() }))
+            .catch(() => {
+              /* highlighting is best-effort; the answer text still stands */
+            });
+        }
+      }
     },
 
     setResultLayer(_name, collection) {
@@ -217,6 +286,14 @@ function layerIdsFor(layer: LayerName): string[] {
       return ['reservoirs-fill', 'reservoirs-line'];
     case 'stations':
       return ['stations-circle'];
+    case 'gauges':
+      return ['gauges-circle'];
+    case 'groundwater':
+      return ['groundwater-fill', 'groundwater-line'];
+    case 'utilities':
+      return ['utilities-fill', 'utilities-line', 'utilities-circle'];
+    case 'districts':
+      return ['districts-fill', 'districts-line'];
   }
 }
 
@@ -294,6 +371,73 @@ function addDataLayers(map: MapLibreMap): void {
     paint: { 'line-color': '#7ff0e2', 'line-width': 0.8 },
   });
 
+  // Subsurface goes underneath the surface water it sits below. Aquifers are
+  // polygons; the zone features are fault and boundary lines, hence both.
+  map.addLayer({
+    id: 'groundwater-fill',
+    type: 'fill',
+    source: 'groundwater',
+    layout: { visibility: 'none' },
+    filter: ['!=', ['get', 'subtype'], 'zone'],
+    paint: { 'fill-color': LAYER_COLORS.groundwater, 'fill-opacity': 0.28 },
+  });
+  map.addLayer({
+    id: 'groundwater-line',
+    type: 'line',
+    source: 'groundwater',
+    layout: { visibility: 'none' },
+    paint: { 'line-color': LAYER_COLORS.groundwater, 'line-width': 0.7, 'line-opacity': 0.85 },
+  });
+
+  map.addLayer({
+    id: 'districts-fill',
+    type: 'fill',
+    source: 'districts',
+    layout: { visibility: 'none' },
+    paint: { 'fill-color': LAYER_COLORS.districts, 'fill-opacity': 0.12 },
+  });
+  map.addLayer({
+    id: 'districts-line',
+    type: 'line',
+    source: 'districts',
+    layout: { visibility: 'none' },
+    paint: { 'line-color': LAYER_COLORS.districts, 'line-width': 1.1, 'line-opacity': 0.9 },
+  });
+
+  // Utilities mix polygons (reservoirs, unsewered areas), lines (mains,
+  // sewers) and points (fountains), so all three paint types are needed.
+  map.addLayer({
+    id: 'utilities-fill',
+    type: 'fill',
+    source: 'utilities',
+    layout: { visibility: 'none' },
+    paint: { 'fill-color': LAYER_COLORS.utilities, 'fill-opacity': 0.35 },
+  });
+  map.addLayer({
+    id: 'utilities-line',
+    type: 'line',
+    source: 'utilities',
+    layout: { visibility: 'none' },
+    paint: {
+      'line-color': LAYER_COLORS.utilities,
+      'line-width': ['interpolate', ['linear'], ['zoom'], 10, 0.8, 14, 2.4],
+      'line-opacity': 0.9,
+    },
+  });
+  map.addLayer({
+    id: 'utilities-circle',
+    type: 'circle',
+    source: 'utilities',
+    layout: { visibility: 'none' },
+    filter: ['==', ['get', 'subtype'], 'fountain'],
+    paint: {
+      'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 2, 14, 4.5],
+      'circle-color': LAYER_COLORS.utilities,
+      'circle-stroke-color': '#2b0d13',
+      'circle-stroke-width': 0.6,
+    },
+  });
+
   map.addLayer({
     id: 'stations-circle',
     type: 'circle',
@@ -303,6 +447,22 @@ function addDataLayers(map: MapLibreMap): void {
       'circle-color': LAYER_COLORS.stations,
       'circle-stroke-color': '#1a1005',
       'circle-stroke-width': 1,
+    },
+  });
+
+  // Real measuring stations sit above the derived points and are drawn as a
+  // square-ish larger marker: the visual difference is the point. Stations
+  // that stopped reporting are dimmed rather than hidden.
+  map.addLayer({
+    id: 'gauges-circle',
+    type: 'circle',
+    source: 'gauges',
+    paint: {
+      'circle-radius': ['interpolate', ['linear'], ['zoom'], 6, 3.5, 10, 6.5, 14, 9],
+      'circle-color': LAYER_COLORS.gauges,
+      'circle-opacity': ['case', ['get', 'active'], 0.95, 0.35],
+      'circle-stroke-color': '#2b2405',
+      'circle-stroke-width': 1.2,
     },
   });
 }

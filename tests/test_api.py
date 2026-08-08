@@ -21,11 +21,18 @@ def test_health_reports_loaded_data(client: TestClient):
 
 def test_layers_are_listed(client: TestClient):
     layers = {layer["name"] for layer in client.get("/api/layers").json()["layers"]}
-    assert layers == {"admin", "rivers", "lakes", "reservoirs", "stations", "reaches"}
+    assert layers == {
+        "admin", "rivers", "lakes", "reservoirs", "stations", "reaches",
+        "gauges", "groundwater", "utilities", "districts",
+    }
 
 
 @pytest.mark.parametrize(
-    "layer", ["admin", "rivers", "lakes", "reservoirs", "stations", "reaches"]
+    "layer",
+    [
+        "admin", "rivers", "lakes", "reservoirs", "stations", "reaches",
+        "gauges", "groundwater", "utilities", "districts",
+    ],
 )
 def test_layer_returns_valid_geojson(client: TestClient, layer: str):
     payload = client.get(f"/api/layers/{layer}").json()

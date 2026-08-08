@@ -47,5 +47,180 @@
     "unit": "mln m3",
     "description": "Official annual maximum stored volume, per reservoir.",
     "higher_is_better": null
+  },
+  {
+    "key": "temperature_mean_c",
+    "label": "Daily mean air temperature",
+    "unit": "degC",
+    "description": "Gauged daily mean air temperature at a real meteorological station (GHCN TAVG). Measured, not modelled.",
+    "higher_is_better": null
+  },
+  {
+    "key": "temperature_max_c",
+    "label": "Daily maximum air temperature",
+    "unit": "degC",
+    "description": "Gauged daily maximum air temperature (GHCN TMAX).",
+    "higher_is_better": null
+  },
+  {
+    "key": "temperature_min_c",
+    "label": "Daily minimum air temperature",
+    "unit": "degC",
+    "description": "Gauged daily minimum air temperature (GHCN TMIN).",
+    "higher_is_better": null
+  },
+  {
+    "key": "snow_depth_mm",
+    "label": "Snow depth on the ground",
+    "unit": "mm",
+    "description": "Gauged depth of snow lying on the ground (GHCN SNWD). Armenian river flow is largely snowmelt, so the winter snowpack is a leading indicator of the following spring's water availability.",
+    "higher_is_better": null
+  },
+  {
+    "key": "precip_dekad_mm",
+    "label": "Rainfall, 10-day total",
+    "unit": "mm",
+    "description": "CHIRPS rainfall accumulated over a 10-day dekad, averaged across the marz. Stamped on the first day of the dekad.",
+    "higher_is_better": null
+  },
+  {
+    "key": "precip_dekad_normal_mm",
+    "label": "Rainfall 10-day long-term average",
+    "unit": "mm",
+    "description": "The 1981-present average rainfall for this dekad of the year. The baseline to compare precip_dekad_mm against — it is a climatological normal, not a measurement of this year.",
+    "higher_is_better": null
+  },
+  {
+    "key": "precip_dekad_anomaly_pct",
+    "label": "Rainfall anomaly, 10-day",
+    "unit": "%",
+    "description": "Rainfall as a percentage of the long-term average for this dekad. 100 means normal, 50 means half the usual, 200 double. Published by the source; not computed here.",
+    "higher_is_better": null
+  },
+  {
+    "key": "precip_3month_mm",
+    "label": "Rainfall, 3-month rolling total",
+    "unit": "mm",
+    "description": "CHIRPS rainfall accumulated over the preceding three months.",
+    "higher_is_better": null
+  },
+  {
+    "key": "precip_3month_normal_mm",
+    "label": "Rainfall 3-month long-term average",
+    "unit": "mm",
+    "description": "The 1981-present average three-month rainfall ending at this dekad.",
+    "higher_is_better": null
+  },
+  {
+    "key": "precip_3month_anomaly_pct",
+    "label": "Rainfall anomaly, 3-month",
+    "unit": "%",
+    "description": "Three-month rainfall as a percentage of its long-term average. The better indicator of drought than the 10-day figure, because it smooths single storms.",
+    "higher_is_better": null
+  },
+  {
+    "key": "water_withdrawal_agriculture_km3",
+    "label": "Agricultural water withdrawal",
+    "unit": "10^9 m3/yr",
+    "description": "Water withdrawn for irrigation, livestock and aquaculture.",
+    "higher_is_better": null
+  },
+  {
+    "key": "withdrawal_agriculture_share_pct",
+    "label": "Agricultural share of withdrawal",
+    "unit": "%",
+    "description": "Irrigation and livestock as a percentage of all water withdrawn.",
+    "higher_is_better": null
+  },
+  {
+    "key": "irrigation_area_kha",
+    "label": "Area equipped for irrigation",
+    "unit": "1000 ha",
+    "description": "Land equipped to be irrigated. Equipped is not the same as actually irrigated.",
+    "higher_is_better": null
+  },
+  {
+    "key": "dam_capacity_per_capita_m3",
+    "label": "Dam capacity per capita",
+    "unit": "m3/person",
+    "description": "Total dam storage capacity divided by population.",
+    "higher_is_better": null
+  },
+  {
+    "key": "groundwater_withdrawal_km3",
+    "label": "Fresh groundwater withdrawal",
+    "unit": "10^9 m3/yr",
+    "description": "Freshwater withdrawn from aquifers. The only national figure this project has for groundwater use; there is no spatial or per-well breakdown.",
+    "higher_is_better": null
+  },
+  {
+    "key": "surface_water_withdrawal_km3",
+    "label": "Fresh surface water withdrawal",
+    "unit": "10^9 m3/yr",
+    "description": "Freshwater withdrawn from rivers, lakes and reservoirs.",
+    "higher_is_better": null
+  },
+  {
+    "key": "water_withdrawal_industry_km3",
+    "label": "Industrial water withdrawal",
+    "unit": "10^9 m3/yr",
+    "description": "Water withdrawn for industry, including cooling for power generation.",
+    "higher_is_better": null
+  },
+  {
+    "key": "withdrawal_of_renewable_pct",
+    "label": "Withdrawal as % of renewable resources",
+    "unit": "%",
+    "description": "Freshwater withdrawal as a share of total renewable resources, without the environmental-flow adjustment the SDG indicator applies.",
+    "higher_is_better": null
+  },
+  {
+    "key": "water_withdrawal_municipal_km3",
+    "label": "Municipal water withdrawal",
+    "unit": "10^9 m3/yr",
+    "description": "Water withdrawn for public supply — households and connected services.",
+    "higher_is_better": null
+  },
+  {
+    "key": "withdrawal_municipal_share_pct",
+    "label": "Municipal share of withdrawal",
+    "unit": "%",
+    "description": "Public supply as a percentage of all water withdrawn.",
+    "higher_is_better": null
+  },
+  {
+    "key": "water_stress_pct",
+    "label": "SDG 6.4.2 water stress",
+    "unit": "%",
+    "description": "Freshwater withdrawn as a percentage of available renewable resources, after environmental flow requirements. The official SDG indicator.",
+    "higher_is_better": null
+  },
+  {
+    "key": "renewable_water_total_km3",
+    "label": "Total renewable water resources",
+    "unit": "10^9 m3/yr",
+    "description": "Water renewably available per year from internal and inflowing sources.",
+    "higher_is_better": null
+  },
+  {
+    "key": "renewable_water_per_capita_m3",
+    "label": "Renewable water resources per capita",
+    "unit": "m3/person/yr",
+    "description": "Renewable water available per person per year. Below 1,700 is conventionally called water stress and below 1,000 scarcity, but those thresholds are a convention, not a law.",
+    "higher_is_better": null
+  },
+  {
+    "key": "water_withdrawal_total_km3",
+    "label": "Total water withdrawal",
+    "unit": "10^9 m3/yr",
+    "description": "All water taken from surface and groundwater sources in a year, for every purpose.",
+    "higher_is_better": null
+  },
+  {
+    "key": "water_quality_class",
+    "label": "Water status class",
+    "unit": "class",
+    "description": "Official water status class by physico-chemical determinands, 1 (best) to 5 (worst). An ORDINAL CLASS, not a measured concentration — do not average it with other metrics or describe it as a level of any substance. The class already reflects the worst-performing determinand at that point.",
+    "higher_is_better": false
   }
 ]

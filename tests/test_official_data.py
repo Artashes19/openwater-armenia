@@ -26,6 +26,16 @@ def test_sevan_has_official_level_data(seed_store: DataStore):
     assert set(frame["status"]) == {"official"}
 
 
+# Bodies whose published figures may carry status "official". The point of the
+# allowlist is that "official" has to be earned by the publisher being a public
+# authority — it is not a label a fetch script can award itself.
+OFFICIAL_PUBLISHERS = (
+    "Ministry of Environment",
+    "Yerevan Municipality",
+    "Food and Agriculture Organization",
+)
+
+
 def test_official_status_reaches_the_source_catalogue(seed_store: DataStore):
     if not _cadastre_present(seed_store):
         pytest.skip("cadastre snapshot not built in this checkout")
@@ -34,7 +44,10 @@ def test_official_status_reaches_the_source_catalogue(seed_store: DataStore):
     for source in official:
         assert source.url
         assert source.retrieved_at
-        assert "Ministry of Environment" in source.organization
+        assert any(body in source.organization for body in OFFICIAL_PUBLISHERS), (
+            f"{source.id} claims official status but '{source.organization}' is not "
+            f"a recognised public authority — add it deliberately or lower the status"
+        )
 
 
 def test_sevan_levels_are_physically_plausible(seed_store: DataStore):

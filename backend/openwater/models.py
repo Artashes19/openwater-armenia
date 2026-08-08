@@ -14,12 +14,39 @@ from pydantic import BaseModel, Field
 # simulated value can never be silently presented as an official measurement.
 SourceStatus = Literal["official", "secondary", "derived", "simulated"]
 
-FeatureKind = Literal["admin", "river", "lake", "reservoir", "station", "reach"]
+FeatureKind = Literal[
+    "admin",
+    "river",
+    "lake",
+    "reservoir",
+    "station",
+    "reach",
+    # Real meteorological stations (NOAA GHCN), as opposed to the derived
+    # "station" points. Kept a separate kind so the two can never be conflated.
+    "gauge",
+    # Groundwater zones and named aquifers.
+    "groundwater",
+    # Built water infrastructure: mains, sewers, storm drains, fountains.
+    "utility",
+    # Sub-marz administrative units (Yerevan's 12 districts).
+    "district",
+]
 
 # Layer names shared with the frontend. One layer per toggleable map layer.
 # "rivers" is OSM display geometry; "reaches" is the HydroRIVERS hydrological
 # network that carries discharge, catchment and upstream/downstream topology.
-LayerName = Literal["admin", "rivers", "lakes", "reservoirs", "stations", "reaches"]
+LayerName = Literal[
+    "admin",
+    "rivers",
+    "lakes",
+    "reservoirs",
+    "stations",
+    "reaches",
+    "gauges",
+    "groundwater",
+    "utilities",
+    "districts",
+]
 
 
 class Source(BaseModel):

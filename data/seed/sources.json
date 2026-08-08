@@ -88,5 +88,85 @@
     "status": "official",
     "license": "Public sector information, Republic of Armenia",
     "notes": "Official published figures: Lake Sevan's actual level, the level required by the Law on Lake Sevan, releases, Arpa-Sevan tunnel inflow, and annual maximum reservoir fill. Extracted from the cadastre's HTML tables into structured rows; the agent reads the rows, never the page. Annual values are stamped 31 December of their year."
+  },
+  {
+    "id": "src-ghcn-daily",
+    "name": "NOAA GHCN-Daily — Armenian meteorological stations",
+    "organization": "NOAA National Centers for Environmental Information",
+    "url": "https://www.ncei.noaa.gov/pub/data/ghcn/daily/",
+    "retrieved_at": "2026-08-09",
+    "status": "secondary",
+    "license": "Public domain (US Government work)",
+    "notes": "53 real Armenian meteorological stations at their published coordinates, of which 16 still report. These are GAUGED observations — someone took a reading — unlike the ERA5 series, which is a model sampled at a point, and unlike the `stations` layer, whose positions are derived. Records reach back to 1891. Two limits matter: 37 stations stopped between 1976 and 1992 when the Soviet network collapsed and carry active=false; and among the active ones precipitation generally ends in 2024 while temperature runs to the present, so this does not replace ERA5 for the current year. Records failing NOAA's quality flag are dropped, not carried."
+  },
+  {
+    "id": "src-chirps-rainfall",
+    "name": "CHIRPS dekadal rainfall and anomalies by marz (via HDX)",
+    "organization": "Climate Hazards Center / WFP VAM, via Humanitarian Data Exchange",
+    "url": "https://data.humdata.org/dataset/arm-rainfall-subnational",
+    "retrieved_at": "2026-08-09",
+    "status": "secondary",
+    "license": "CC BY 4.0",
+    "notes": "27,522 rows, 2015-01-01 to 2026-07-21, per marz. CHIRPS v2 blends infrared satellite estimates with station data on a 0.05 degree grid; it is a gridded estimate, not a rain gauge, and the marz figure is an area average that hides local variation across mountain terrain. Its value here is the baseline: the *_normal_mm metrics are the 1981-present long-term average for that dekad and the *_anomaly_pct metrics are the published percentage of normal, so a dry spell can be called unusual or ordinary against 40+ years rather than against the three years of ERA5 in this snapshot. A dekad is a 10-day period stamped on its first day; values are not daily. Recent dekads carry version=prelim upstream and may be revised."
+  },
+  {
+    "id": "src-aquastat-armenia",
+    "name": "FAO AQUASTAT — Armenia national water indicators",
+    "organization": "Food and Agriculture Organization of the United Nations",
+    "url": "https://data.opendata.am/dataset/armenia-aquastat-data",
+    "retrieved_at": "2026-08-09",
+    "status": "official",
+    "license": "Other (Public Domain)",
+    "notes": "National water-use accounting 1992-2020: withdrawal by sector, groundwater and surface split, renewable resources, SDG 6.4.2 water stress, dam capacity and irrigated area. These are COUNTRY totals — they cannot be broken down to a marz or a river, and must not be apportioned by area or population to imply a regional figure. Each row carries the status earned by AQUASTAT's own provenance symbol: a blank symbol is an official national value, E is an FAO estimate (recorded as secondary) and I is imputed by carry-forward or interpolation (recorded as derived). So the status varies year to year within one metric, and that is correct. The series ends in 2020 and is not being updated here."
+  },
+  {
+    "id": "src-sevan-water-quality",
+    "name": "Lake Sevan water-quality status classes, 2022-2023",
+    "organization": "Ministry of Environment of the Republic of Armenia",
+    "url": "https://data.opendata.am/dataset/daily-monitoring-of-rivers-lakes-and-water-reservoirs",
+    "retrieved_at": "2026-08-09",
+    "status": "official",
+    "license": "Other (Public Domain)",
+    "notes": "379 monthly status classes for monitoring points on Great and Small Sevan, 2022-01-31 to 2023-02-28. THIS IS AN ORDINAL CLASS, NOT A MEASUREMENT: 1 is best and 5 is worst, and the value cannot be averaged with, converted into, or reported as a concentration. The source publishes no laboratory numbers, so none are given here. The overall class already applies the worst-performing-element rule, so it is not an average of the determinands. Several monitoring points and depths are recorded per month, each as its own row, so aggregating a period returns the best, mean and worst class across points — the maximum is the worst point, not an outlier to discard. Covers 2022 and the first months of 2023 only; there is no earlier or later water-quality data in this snapshot, and none at all for any other lake or river."
+  },
+  {
+    "id": "src-unepgrid-hydrogeology",
+    "name": "Armenian hydrogeology and groundwater zones (Sustainable Caucasus GeoNode)",
+    "organization": "UNEP/GRID-Geneva with REC Caucasus",
+    "url": "https://data.opendata.am/dataset/sustc-103",
+    "retrieved_at": "2026-08-09",
+    "status": "secondary",
+    "license": "See per-layer GeoNode metadata; no blanket licence is published",
+    "notes": "204 hydrogeological unit polygons named by the rock that holds the water, and 56 zone lines covering fault zones, mineral-water discharge zones and aquifer boundaries. Distinguish them by the subtype property: an aquifer polygon is an area holding groundwater, a zone line is a structural boundary or discharge feature, and they must not be counted together. This is spatial context only — it says where groundwater is and what rock holds it, NOT how much there is or whether it is declining. No groundwater level or abstraction series is published openly for Armenia. Undated: the source gives no survey date, so treat it as a static map, not a current state."
+  },
+  {
+    "id": "src-yerevan-groundwater",
+    "name": "Yerevan shallow groundwater depth zones",
+    "organization": "Yerevan Municipality",
+    "url": "https://gis.yerevan.am/server/rest/services",
+    "retrieved_at": "2026-08-09",
+    "status": "official",
+    "license": "NONE PUBLISHED — the portal is access:public but states no terms of reuse",
+    "notes": "168 polygons mapping shallow groundwater beneath Yerevan, banded by depth (for example the 0-2 m band). Classified by depth rather than by rock, so it answers a different question from the national aquifer map and the two should not be merged into one count. Undated, and part of the city general plan rather than a monitoring product: it shows where shallow groundwater was mapped, not its level now."
+  },
+  {
+    "id": "src-yerevan-gis",
+    "name": "Yerevan Municipality GIS — water supply, sewerage and districts",
+    "organization": "Yerevan Municipality",
+    "url": "https://gis.yerevan.am/server/rest/services",
+    "retrieved_at": "2026-08-09",
+    "status": "official",
+    "license": "NONE PUBLISHED — the portal is access:public but states no terms of reuse",
+    "notes": "Yerevan Municipality's own ArcGIS Enterprise server, public and queryable without a token. Covers the water supply network (sources, pumping stations, named reservoirs with capacity, internal network and city-feeding conduits), sewerage, storm drains, irrigation sources, water lands and the 12 city districts. The sewerage layers separate areas that are sewered AND connected to the city network, sewered but NOT connected, and not sewered at all — a service-gap record. TWO LIMITS: these are general-plan schematic outlines, NOT a live asset register, so 36 water-supply items do not describe every pipe in Yerevan and counts must not be read as an inventory; and the municipality publishes no licence or terms, so reuse is not formally granted. Undated — no survey date is given."
+  },
+  {
+    "id": "src-aua-fountains",
+    "name": "Yerevan public drinking fountains (pulpulaks)",
+    "organization": "Acopian Center for the Environment, American University of Armenia",
+    "url": "https://services5.arcgis.com/YuPcTyx6LZzHYYCO/arcgis/rest/services/Fountains/FeatureServer/0",
+    "retrieved_at": "2026-08-09",
+    "status": "secondary",
+    "license": "Not stated by the publisher",
+    "notes": "892 public drinking fountains surveyed across Yerevan, with position and altitude. A university survey, not a municipal asset register, and undated — a fountain in this layer may since have been removed or may be out of service. Coverage is the surveyed area, which is not guaranteed to be the whole city."
   }
 ]
