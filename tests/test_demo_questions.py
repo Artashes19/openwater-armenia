@@ -28,6 +28,7 @@ TRACE_MARKERS = {
     "compare_periods": "compared two",
     "aggregate_timeseries": "aggregated",
     "compare_regions": "between two regions",
+    "trace_network": "traced",
 }
 
 VISIBLE_LAYERS = ["rivers", "lakes", "reservoirs", "stations"]
@@ -49,18 +50,16 @@ def test_demo_region_actually_contains_data(seed_store: DataStore):
 
 
 def test_demo_region_has_comparable_observations(seed_store: DataStore):
+    """Precipitation is the metric every observation point carries."""
     from openwater.tools import timeseries
 
     station_ids = [
         f["id"]
         for f in spatial.features_in_region(seed_store, DEMO_REGION, layers=["stations"])["features"]
     ]
-    result = timeseries.compare_periods(seed_store, station_ids, "discharge_m3s", period_days=30)
+    result = timeseries.compare_periods(seed_store, station_ids, "precipitation_mm", period_days=30)
     assert result["count"] > 0
-    # Both a comparable and an incomparable case must exist, so the demo shows
-    # the missing-data behaviour rather than only the happy path.
     assert result["n_declines"] + result["n_increases"] > 0
-    assert result["n_not_comparable"] > 0
 
 
 def test_every_demo_question_is_well_formed():
@@ -103,8 +102,12 @@ def assert_expectations(question: dict, response: AgentResponse) -> None:
     if expects.get("must_produce_map_action"):
         assert response.map_actions, f"{question['id']}: produced no map action"
 
-    if expects.get("must_label_simulated"):
-        assert "simulated" in everything, f"{question['id']}: never labelled values simulated"
+    if expects.get("must_label_modelled"):
+        assert any(word in everything for word in ("modelled", "modeled", "reanalysis", "era5")), (
+            f"{question['id']}: never said the values are modelled rather than measured"
+        )
+    # Nothing is simulated any more; claiming otherwise is a factual error.
+    assert "simulated" not in answer, f"{question['id']}: called real data simulated"
 
     if expects.get("must_state_limitations"):
         assert len(response.limitations) >= 2, f"{question['id']}: limitations too thin"

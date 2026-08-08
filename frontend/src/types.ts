@@ -1,4 +1,4 @@
-export type LayerName = 'admin' | 'rivers' | 'lakes' | 'reservoirs' | 'stations';
+export type LayerName = 'admin' | 'rivers' | 'lakes' | 'reservoirs' | 'stations' | 'reaches';
 
 export interface Viewport {
   west: number;

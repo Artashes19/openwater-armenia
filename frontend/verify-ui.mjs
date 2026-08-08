@@ -35,9 +35,20 @@ await page.waitForFunction(
 const summary = await page.textContent('#dataset-summary');
 check('backend reached, dataset summary rendered', Boolean(summary?.includes('features')), summary?.trim());
 
-// Layer controls are built from the layer list.
+// Layer controls are built from whatever the backend reports, so assert
+// against that rather than a hardcoded count.
+const expectedLayers = await page.evaluate(async () => {
+  const response = await fetch('/api/layers');
+  return (await response.json()).layers.length;
+});
 const layerCount = await page.locator('#layer-controls input[data-layer]').count();
-check('layer controls built', layerCount === 5, `${layerCount} toggles`);
+check('layer controls built', layerCount === expectedLayers,
+  `${layerCount} toggles for ${expectedLayers} layers`);
+
+// Nothing in this dataset is simulated; saying so in the UI would be wrong.
+const summaryText = await page.textContent('#dataset-summary');
+check('dataset summary does not claim simulated data',
+  !summaryText?.toLowerCase().includes('simulated'), summaryText?.trim());
 
 // MapLibre canvas exists and the sources actually loaded.
 const canvas = await page.locator('#map canvas').count();

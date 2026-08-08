@@ -24,6 +24,32 @@ def _feature_collection(features: list[dict]) -> dict:
     return {"type": "FeatureCollection", "features": features}
 
 
+def _reach(
+    name: str,
+    coordinates: list[list[float]],
+    next_down: str | None,
+    catchment: float,
+    discharge: float,
+    order: int,
+) -> dict:
+    return {
+        "type": "Feature",
+        "geometry": {"type": "LineString", "coordinates": coordinates},
+        "properties": {
+            "id": f"reach:{name}",
+            "kind": "reach",
+            "name": f"Reach {name}",
+            "source_id": "src-test-real",
+            "next_down_id": f"reach:{next_down}" if next_down else None,
+            "main_river_id": 1,
+            "catchment_km2": catchment,
+            "discharge_avg_m3s": discharge,
+            "stream_order": order,
+            "length_km": 5.0,
+        },
+    }
+
+
 @pytest.fixture(scope="session")
 def fixture_seed_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
     seed = tmp_path_factory.mktemp("seed")
@@ -100,6 +126,22 @@ def fixture_seed_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
             "properties": {"id": "station:no-data", "kind": "station",
                            "name": "Station With No Data", "source_id": "src-test-derived"},
         },
+    ])))
+
+    # A miniature flow network with a known shape:
+    #
+    #   reach:head-a (10 km2) ─┐
+    #                          ├─> reach:mid (60 km2) ─> reach:outlet (200 km2)
+    #   reach:head-b (15 km2) ─┘
+    #
+    # reach:isolated belongs to a different system and must never appear in a
+    # trace from the ones above.
+    (seed / "reaches.geojson").write_text(json.dumps(_feature_collection([
+        _reach("head-a", [[43.98, 40.02], [44.00, 40.01]], "mid", 10.0, 0.2, 1),
+        _reach("head-b", [[44.02, 40.02], [44.00, 40.01]], "mid", 15.0, 0.3, 1),
+        _reach("mid", [[44.00, 40.01], [44.05, 40.00]], "outlet", 60.0, 1.1, 2),
+        _reach("outlet", [[44.05, 40.00], [44.12, 40.00]], None, 200.0, 4.5, 3),
+        _reach("isolated", [[45.00, 40.80], [45.05, 40.82]], None, 30.0, 0.6, 1),
     ])))
 
     (seed / "sources.json").write_text(json.dumps([

@@ -23,8 +23,10 @@ let defaultMetric = 'discharge_m3s';
 async function boot(): Promise<void> {
   const health = await fetchHealth();
   defaultMetric = health.data.metrics[0] ?? 'discharge_m3s';
+  // "modelled", not "simulated": these are ERA5/GloFAS reanalysis values, which
+  // are real output about real conditions — just not gauge readings.
   $('#dataset-summary').textContent =
-    `${health.data.features} features · ${health.data.observations.toLocaleString()} simulated observations · ` +
+    `${health.data.features} features · ${health.data.observations.toLocaleString()} modelled observations · ` +
     `${health.data.time_range.start} to ${health.data.time_range.end}`;
 
   if (!health.agent.configured) {
@@ -57,7 +59,7 @@ function buildLayerControls(): void {
   container.innerHTML = LAYER_ORDER.map(
     (layer) => `
       <label class="checkbox">
-        <input type="checkbox" data-layer="${layer}" checked />
+        <input type="checkbox" data-layer="${layer}" ${handles.isLayerVisible(layer) ? 'checked' : ''} />
         <span class="swatch" style="background:${LAYER_COLORS[layer]}"></span>
         <span>${LAYER_LABELS[layer]}</span>
       </label>`,

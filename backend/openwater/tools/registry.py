@@ -15,9 +15,9 @@ from shapely.geometry import mapping
 
 from ..context import ResolvedRegion
 from ..datastore import DataStore
-from . import spatial, timeseries
+from . import network, spatial, timeseries
 
-LAYER_ENUM = ["admin", "rivers", "lakes", "reservoirs", "stations"]
+LAYER_ENUM = ["admin", "rivers", "lakes", "reservoirs", "stations", "reaches"]
 
 _REGION_DESC = (
     "Which area to analyse. Use 'current' for the region the user has selected "
@@ -104,6 +104,42 @@ def tool_specs(store: DataStore) -> list[dict[str, Any]]:
                         "limit": {"type": "integer", "default": 200},
                     },
                     "required": ["target_layers", "radius_m"],
+                },
+            },
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "trace_network",
+                "description": (
+                    "Follow the river network upstream or downstream from a feature "
+                    "and report what is hydrologically connected to it. Use this — "
+                    "not nearby_features — whenever the question is about what "
+                    "drains into something, what lies below something, or what could "
+                    "affect what. Distance says nothing about hydrological "
+                    "connection; this does. Also returns the real upstream "
+                    "catchment area of the starting point."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "feature_id": {
+                            "type": "string",
+                            "description": "Any feature id: a station, reservoir, lake or reach.",
+                        },
+                        "direction": {
+                            "type": "string",
+                            "enum": ["upstream", "downstream"],
+                            "default": "upstream",
+                        },
+                        "include_layers": {
+                            "type": "array",
+                            "items": {"type": "string", "enum": LAYER_ENUM},
+                            "description": "Which other layers to report along the flow path.",
+                        },
+                        "max_reaches": {"type": "integer", "default": 150},
+                    },
+                    "required": ["feature_id"],
                 },
             },
         },
@@ -209,7 +245,7 @@ def tool_specs(store: DataStore) -> list[dict[str, Any]]:
                             "type": "string",
                             "description": (
                                 "Concise answer in plain prose. State numbers with units. "
-                                "Label simulated values as simulated."
+                                "Call observation values modelled or reanalysis, never measured."
                             ),
                         },
                         "evidence": {
@@ -278,7 +314,21 @@ def list_available_data(store: DataStore) -> dict[str, Any]:
             }
             for layer, features in store.by_layer.items()
         },
-        "metrics": [m.model_dump(mode="json") for m in store.metrics.values()],
+        # Per-metric coverage, so the agent can see which metrics actually carry
+        # data before planning around one that does not.
+        "metrics": [
+            {
+                **m.model_dump(mode="json"),
+                "observation_count": int((store.observations["metric"] == m.key).sum())
+                if not store.observations.empty else 0,
+                "features_with_data": int(
+                    store.observations.loc[
+                        store.observations["metric"] == m.key, "feature_id"
+                    ].nunique()
+                ) if not store.observations.empty else 0,
+            }
+            for m in store.metrics.values()
+        ],
         "observation_time_range": store.observation_time_range(),
         "observation_count": int(len(store.observations)),
         "features_with_observations": int(store.observations["feature_id"].nunique())
@@ -286,8 +336,12 @@ def list_available_data(store: DataStore) -> dict[str, Any]:
         else 0,
         "sources": [s.model_dump(mode="json") for s in store.sources.values()],
         "notes": [
-            "Station positions are derived, not an official gauge network.",
-            "All observation values are simulated and must be labelled as such.",
+            "Observation-point positions are derived, not an official gauge network.",
+            "Observation values are reanalysis output (ERA5-Land, GloFAS) — real, but "
+            "modelled rather than gauged. Say 'modelled', never 'measured'.",
+            "Nothing in this dataset is simulated or synthetic.",
+            "No official Armenian measurement source is available; no source here has "
+            "status 'official'.",
             "No water quality, abstraction, permit or industrial data exists in this dataset.",
         ],
     }
@@ -347,6 +401,15 @@ def dispatch(
         result["region_label"] = label
         return result
 
+    if name == "trace_network":
+        return network.trace_network(
+            store,
+            feature_id=arguments.get("feature_id", ""),
+            direction=arguments.get("direction", "upstream"),
+            max_reaches=int(arguments.get("max_reaches", 150)),
+            include_layers=arguments.get("include_layers"),
+        )
+
     if name == "feature_details":
         return spatial.feature_details(store, arguments.get("feature_ids") or [])
 
@@ -394,6 +457,11 @@ TRACE_FORMATTERS: dict[str, Callable[[dict[str, Any], dict[str, Any]], str]] = {
         f"{int(r.get('radius_m', 0)) // 1000} km, found {r.get('count', 0)}"
     ),
     "feature_details": lambda a, r: f"Read details for {r.get('count', 0)} features",
+    "trace_network": lambda a, r: (
+        f"Traced {r.get('direction', 'upstream')} through {r.get('count', 0)} river reaches "
+        f"({r.get('total_length_km', 0):.0f} km) and found "
+        f"{len(r.get('connected_features') or [])} connected features"
+    ),
     "aggregate_timeseries": lambda a, r: (
         f"Aggregated {a.get('metric', 'a metric')} for {r.get('count', 0)} features "
         f"({r.get('features_without_data', 0)} without data)"

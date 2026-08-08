@@ -1,16 +1,16 @@
 [
   {
-    "key": "discharge_m3s",
-    "label": "River discharge",
-    "unit": "m3/s",
-    "description": "Volumetric flow rate at the observation point. Simulated.",
+    "key": "precipitation_mm",
+    "label": "Daily precipitation",
+    "unit": "mm",
+    "description": "ERA5-Land reanalysis precipitation at the observation point. Available for every observation point.",
     "higher_is_better": null
   },
   {
-    "key": "water_level_m",
-    "label": "Water level (stage)",
-    "unit": "m",
-    "description": "Water surface height above the local gauge datum. Simulated.",
+    "key": "discharge_m3s",
+    "label": "River discharge (daily)",
+    "unit": "m3/s",
+    "description": "GloFAS modelled daily flow, attached only to reaches where GloFAS and HydroRIVERS agree. Coverage is deliberately partial and may be absent entirely from a given snapshot — check the observation count before planning around it. Every reach separately carries a long-term average discharge as the feature attribute 'discharge_avg_m3s', which is always available.",
     "higher_is_better": null
   }
 ]

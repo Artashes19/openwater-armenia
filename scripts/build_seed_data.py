@@ -7,12 +7,12 @@ Writes  $OPENWATER_DATA_ROOT/work  full-resolution intermediates
 
 Provenance rules enforced here:
   * boundaries, rivers, lakes and reservoirs keep their real upstream source;
+  * reaches carry HydroRIVERS' real discharge, catchment and network topology;
   * station locations are DERIVED (snapped to real rivers near real towns) and
-    are labelled as such — OSM has no water-monitoring network for Armenia;
-  * all observations are SIMULATED and labelled as such.
+    are labelled as such — OSM has no water-monitoring network for Armenia.
 
-Deterministic: the simulator is seeded, so re-running reproduces byte-identical
-observations.
+Observation time series are fetched separately by scripts/fetch_observations.py,
+which needs network access; this script is offline and deterministic.
 
     python scripts/build_seed_data.py
 """
@@ -42,7 +42,6 @@ WORK = DATA_ROOT / "work"
 SEED = REPO_ROOT / "data" / "seed"
 
 RETRIEVED = date.today().isoformat()
-SEED_RNG = 20260808  # fixed so simulated data is reproducible
 
 TO_METRIC = Transformer.from_crs("EPSG:4326", "EPSG:32638", always_xy=True)
 TO_WGS84 = Transformer.from_crs("EPSG:32638", "EPSG:4326", always_xy=True)
@@ -56,11 +55,6 @@ COORD_PRECISION = 5
 # Station derivation
 STATION_MAX_DIST_M = 6000.0   # town must be within this of the river
 MIN_RIVER_LENGTH_KM = 8.0     # ignore very short named stretches
-
-# Observation simulation
-OBS_START = date(2024, 1, 1)
-OBS_END = date(2025, 12, 31)
-OBS_STEP_DAYS = 3
 
 
 # --------------------------------------------------------------------------
@@ -361,6 +355,66 @@ def build_stations(river_geoms: dict[str, BaseGeometry]) -> list[dict[str, Any]]
     return features
 
 
+def build_reaches() -> list[dict[str, Any]]:
+    """HydroRIVERS reaches clipped to Armenia.
+
+    Unlike the OSM river layer, which is display geometry, each reach carries
+    real hydrological attributes: long-term average discharge, upstream
+    catchment area, Strahler order, and a NEXT_DOWN link to the reach it flows
+    into. That last field is what makes upstream/downstream queries possible.
+    """
+    import geopandas as gpd
+
+    print("\n[reaches] HydroRIVERS network clipped to Armenia")
+    shp = RAW / "hydrorivers" / "HydroRIVERS_v10_eu_shp" / "HydroRIVERS_v10_eu.shp"
+    if not shp.exists():
+        print(f"  SKIPPED: {shp} not found — run scripts/fetch_raw_data.py")
+        return []
+
+    admin = json.loads((SEED / "admin.geojson").read_text())
+    country = shape(
+        next(f for f in admin["features"] if f["properties"]["admin_level"] == "country")["geometry"]
+    )
+
+    gdf = gpd.read_file(shp, bbox=country.bounds)
+    gdf = gdf[gdf.intersects(country)]
+    print(f"  {len(gdf)} reaches inside Armenia")
+
+    features: list[dict[str, Any]] = []
+    for _, row in gdf.iterrows():
+        geom = row.geometry
+        if geom is None or geom.is_empty:
+            continue
+        simplified = geom.simplify(SIMPLIFY_RIVER, preserve_topology=True)
+        features.append(
+            {
+                "type": "Feature",
+                "geometry": round_geometry(simplified),
+                "properties": {
+                    "id": f"reach:{int(row.HYRIV_ID)}",
+                    "kind": "reach",
+                    "name": f"Reach {int(row.HYRIV_ID)}",
+                    "name_hy": None,
+                    "source_id": "src-hydrorivers",
+                    # Topology. next_down_id is None at the network outlet.
+                    "next_down_id": (f"reach:{int(row.NEXT_DOWN)}" if int(row.NEXT_DOWN) else None),
+                    "main_river_id": int(row.MAIN_RIV),
+                    # Real hydrological attributes.
+                    "discharge_avg_m3s": round(float(row.DIS_AV_CMS), 4),
+                    "catchment_km2": round(float(row.UPLAND_SKM), 2),
+                    "stream_order": int(row.ORD_STRA),
+                    "length_km": round(float(row.LENGTH_KM), 3),
+                },
+            }
+        )
+
+    orders = sorted({f["properties"]["stream_order"] for f in features})
+    print(f"  Strahler orders present: {orders}")
+    print(f"  discharge range: {min(f['properties']['discharge_avg_m3s'] for f in features):.3f}"
+          f" – {max(f['properties']['discharge_avg_m3s'] for f in features):.1f} m3/s")
+    return features
+
+
 def _slug(text: str) -> str:
     out = []
     for ch in text.lower():
@@ -387,93 +441,6 @@ def _unique(candidate: str, taken: set[str]) -> str:
     unique = f"{candidate}-{suffix}"
     taken.add(unique)
     return unique
-
-
-# --------------------------------------------------------------------------
-# Simulated observations
-# --------------------------------------------------------------------------
-def build_observations(stations: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Seeded synthetic discharge and water level for the derived stations.
-
-    Shaped like an Armenian river regime — spring snowmelt peak, late-summer
-    low flow — with a deliberate mix of full, gappy and entirely absent records
-    so the missing-data behaviour is demonstrable.
-    """
-    print("\n[observations] simulated series (labelled simulated everywhere)")
-    rng = np.random.default_rng(SEED_RNG)
-
-    dates: list[date] = []
-    cursor = OBS_START
-    while cursor <= OBS_END:
-        dates.append(cursor)
-        cursor += timedelta(days=OBS_STEP_DAYS)
-
-    rows: list[dict[str, Any]] = []
-    n = len(stations)
-    # Reproducible station roles: some have no data at all, some are gappy,
-    # some are given a genuine multi-year decline for the trend question.
-    no_data_idx = set(rng.choice(n, size=max(2, n // 10), replace=False).tolist())
-    remaining = [i for i in range(n) if i not in no_data_idx]
-    declining_idx = set(rng.choice(remaining, size=max(3, len(remaining) // 4), replace=False).tolist())
-    gappy_idx = set(rng.choice(remaining, size=max(2, len(remaining) // 6), replace=False).tolist())
-
-    for index, station in enumerate(stations):
-        station_id = station["properties"]["id"]
-        if index in no_data_idx:
-            continue
-
-        base_discharge = float(rng.uniform(1.2, 28.0))
-        base_level = float(rng.uniform(0.5, 3.2))
-        # Annual fraction of change, applied linearly across the record.
-        drift = float(rng.uniform(-0.22, -0.06)) if index in declining_idx else float(rng.uniform(-0.03, 0.05))
-        phase = float(rng.uniform(-0.25, 0.25))
-        noise_scale = float(rng.uniform(0.05, 0.14))
-
-        for step, day in enumerate(dates):
-            years_elapsed = (day - OBS_START).days / 365.25
-            doy = day.timetuple().tm_yday
-            # Snowmelt peak around day 125 (early May).
-            seasonal = 1.0 + 0.65 * math.sin(2 * math.pi * (doy - 125) / 365.25 + phase)
-            trend = 1.0 + drift * years_elapsed
-
-            if index in gappy_idx and (step // 8) % 5 == 3:
-                discharge = None
-                level = None
-            else:
-                wobble = 1.0 + float(rng.normal(0.0, noise_scale))
-                discharge = max(0.02, base_discharge * seasonal * trend * wobble)
-                level = max(0.02, base_level * (0.55 + 0.45 * seasonal) * trend
-                            * (1.0 + float(rng.normal(0.0, noise_scale * 0.6))))
-
-            stamp = day.isoformat()
-            rows.append(
-                {
-                    "id": f"obs:{station_id}:discharge_m3s:{stamp}",
-                    "feature_id": station_id,
-                    "metric": "discharge_m3s",
-                    "timestamp": stamp,
-                    "value": "" if discharge is None else f"{discharge:.4f}",
-                    "unit": "m3/s",
-                    "source_id": "src-simulated-observations",
-                    "status": "simulated",
-                }
-            )
-            rows.append(
-                {
-                    "id": f"obs:{station_id}:water_level_m:{stamp}",
-                    "feature_id": station_id,
-                    "metric": "water_level_m",
-                    "timestamp": stamp,
-                    "value": "" if level is None else f"{level:.4f}",
-                    "unit": "m",
-                    "source_id": "src-simulated-observations",
-                    "status": "simulated",
-                }
-            )
-
-    print(f"  {len(rows):,} rows | {n - len(no_data_idx)} stations with data, "
-          f"{len(no_data_idx)} without, {len(gappy_idx)} gappy, {len(declining_idx)} declining")
-    return rows
 
 
 # --------------------------------------------------------------------------
@@ -546,18 +513,50 @@ def build_sources() -> list[dict[str, Any]]:
             ),
         },
         {
-            "id": "src-simulated-observations",
-            "name": "Simulated discharge and water level series",
-            "organization": "OpenWater Armenia (this project)",
-            "url": "https://github.com/openwater-armenia/hackathon-mvp#simulated-observations",
+            "id": "src-hydrorivers",
+            "name": "HydroRIVERS v1.0 (HydroSHEDS)",
+            "organization": "World Wildlife Fund / McGill University",
+            "url": "https://www.hydrosheds.org/products/hydrorivers",
             "retrieved_at": RETRIEVED,
-            "status": "simulated",
-            "license": "CC0 1.0",
+            "status": "secondary",
+            "license": "HydroSHEDS License (free for non-commercial and commercial use)",
             "notes": (
-                "Entirely synthetic. Generated with a fixed seed from a seasonal "
-                "snowmelt model plus noise and a per-station trend. Reproduces "
-                "the shape of an Armenian river regime but carries NO information "
-                "about real conditions. Never cite these values as measurements."
+                "River network at 15 arc-second resolution. Long-term average "
+                "discharge is modelled by WaterGAP, not gauged, so it describes "
+                "typical conditions rather than any particular day. Also supplies "
+                "upstream catchment area, Strahler order and the NEXT_DOWN links "
+                "used for upstream/downstream queries."
+            ),
+        },
+        {
+            "id": "src-era5-precipitation",
+            "name": "ERA5-Land daily precipitation via Open-Meteo",
+            "organization": "ECMWF / Copernicus, served by Open-Meteo",
+            "url": "https://open-meteo.com/en/docs/historical-weather-api",
+            "retrieved_at": RETRIEVED,
+            "status": "secondary",
+            "license": "CC BY 4.0 (Copernicus), Open-Meteo API terms",
+            "notes": (
+                "Reanalysis, not a rain gauge: ERA5-Land assimilates observations "
+                "into a physical model on a roughly 9 km grid. Real and defensible "
+                "for regional totals, but it will not reproduce a specific gauge "
+                "reading, and it smooths the extremes that matter in mountain terrain."
+            ),
+        },
+        {
+            "id": "src-glofas-discharge",
+            "name": "GloFAS v4 daily river discharge via Open-Meteo",
+            "organization": "ECMWF / Copernicus Emergency Management Service",
+            "url": "https://open-meteo.com/en/docs/flood-api",
+            "retrieved_at": RETRIEVED,
+            "status": "secondary",
+            "license": "CC BY 4.0 (Copernicus), Open-Meteo API terms",
+            "notes": (
+                "Modelled discharge on a 0.05 degree (~5 km) grid. That is coarse "
+                "for Armenia's small mountain catchments, so this is attached ONLY "
+                "to reaches where GloFAS agrees within a factor of 3 with "
+                "HydroRIVERS' independent WaterGAP estimate. Reaches failing that "
+                "check carry no daily series rather than a doubtful one."
             ),
         },
     ]
@@ -566,17 +565,27 @@ def build_sources() -> list[dict[str, Any]]:
 def build_metrics() -> list[dict[str, Any]]:
     return [
         {
-            "key": "discharge_m3s",
-            "label": "River discharge",
-            "unit": "m3/s",
-            "description": "Volumetric flow rate at the observation point. Simulated.",
+            "key": "precipitation_mm",
+            "label": "Daily precipitation",
+            "unit": "mm",
+            "description": (
+                "ERA5-Land reanalysis precipitation at the observation point. "
+                "Available for every observation point."
+            ),
             "higher_is_better": None,
         },
         {
-            "key": "water_level_m",
-            "label": "Water level (stage)",
-            "unit": "m",
-            "description": "Water surface height above the local gauge datum. Simulated.",
+            "key": "discharge_m3s",
+            "label": "River discharge (daily)",
+            "unit": "m3/s",
+            "description": (
+                "GloFAS modelled daily flow, attached only to reaches where GloFAS "
+                "and HydroRIVERS agree. Coverage is deliberately partial and may be "
+                "absent entirely from a given snapshot — check the observation count "
+                "before planning around it. Every reach separately carries a "
+                "long-term average discharge as the feature attribute "
+                "'discharge_avg_m3s', which is always available."
+            ),
             "higher_is_better": None,
         },
     ]
@@ -584,9 +593,7 @@ def build_metrics() -> list[dict[str, Any]]:
 
 # --------------------------------------------------------------------------
 def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--skip-observations", action="store_true")
-    args = parser.parse_args()
+    argparse.ArgumentParser().parse_args()
 
     if not RAW.exists():
         raise SystemExit(f"Raw data not found at {RAW}. Run scripts/fetch_raw_data.py first.")
@@ -608,6 +615,10 @@ def main() -> int:
     stations = build_stations(river_geoms)
     write_geojson(SEED / "stations.geojson", stations)
 
+    reaches = build_reaches()
+    if reaches:
+        write_geojson(SEED / "reaches.geojson", reaches)
+
     # Full-resolution river geometry stays on WEKA, out of the repository.
     write_geojson(
         WORK / "rivers_full_resolution.geojson",
@@ -625,20 +636,8 @@ def main() -> int:
     )
     print(f"\n  wrote data/seed/sources.json and data/seed/metrics.json")
 
-    if not args.skip_observations:
-        rows = build_observations(stations)
-        obs_path = SEED / "observations.csv"
-        with obs_path.open("w", newline="", encoding="utf-8") as handle:
-            writer = csv.DictWriter(
-                handle,
-                fieldnames=["id", "feature_id", "metric", "timestamp", "value", "unit",
-                            "source_id", "status"],
-            )
-            writer.writeheader()
-            writer.writerows(rows)
-        print(f"  wrote data/seed/observations.csv ({obs_path.stat().st_size:,} bytes)")
-
-    print("\nDone.")
+    print("\nDone. Next: python scripts/fetch_observations.py "
+          "(fetches the real time series; needs network access).")
     return 0
 
 

@@ -60,6 +60,11 @@ export function renderChart(
   const format = (value: number) => (Math.abs(value) >= 100 ? value.toFixed(0) : value.toFixed(2));
   const dateLabel = (time: number) => new Date(time).toISOString().slice(0, 7);
 
+  // Read provenance off the data rather than hardcoding it, so the caption
+  // stays true when the underlying source changes.
+  const statuses = [...new Set(observations.map((o) => o.status).filter(Boolean))];
+  const provenance = statuses.length ? ` · ${statuses.join(', ')}` : '';
+
   return `
     <svg viewBox="0 0 ${WIDTH} ${HEIGHT}" class="chart" role="img"
          aria-label="${metric} over time">
@@ -74,6 +79,6 @@ export function renderChart(
       ${paths}
     </svg>
     <p class="chart-caption muted">
-      ${metric} (${unit}) · ${present.length} values${missing > 0 ? ` · ${missing} missing, shown as gaps` : ''} · simulated
+      ${metric} (${unit}) · ${present.length} values${missing > 0 ? ` · ${missing} missing, shown as gaps` : ''}${provenance}
     </p>`;
 }

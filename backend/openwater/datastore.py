@@ -29,6 +29,7 @@ LAYER_FILES: dict[LayerName, str] = {
     "lakes": "lakes.geojson",
     "reservoirs": "reservoirs.geojson",
     "stations": "stations.geojson",
+    "reaches": "reaches.geojson",
 }
 
 
@@ -51,6 +52,10 @@ class DataStore:
         self._tree: STRtree | None = None
         self._tree_ids: list[str] = []
 
+        # River-network topology, built from the reaches layer.
+        self.next_down: dict[str, str] = {}
+        self.upstream_of: dict[str, list[str]] = {}
+
         self._load()
 
     # -- loading ----------------------------------------------------------
@@ -60,6 +65,23 @@ class DataStore:
         self._load_features()
         self._load_observations()
         self._build_index()
+        self._build_topology()
+
+    def _build_topology(self) -> None:
+        """Index the reach network in both directions.
+
+        ``next_down`` is one-to-one (a reach flows into exactly one reach);
+        ``upstream_of`` is one-to-many, because a reach can be fed by several
+        tributaries. Reaches whose downstream neighbour lies outside Armenia
+        are dropped from the forward index, so a walk stops at the border
+        rather than pointing at a feature that does not exist here.
+        """
+        for feature in self.by_layer.get("reaches", []):
+            downstream = feature.properties.get("next_down_id")
+            if not downstream or downstream not in self.features:
+                continue
+            self.next_down[feature.id] = downstream
+            self.upstream_of.setdefault(downstream, []).append(feature.id)
 
     def _load_sources(self) -> None:
         path = self.seed_dir / "sources.json"
@@ -104,11 +126,9 @@ class DataStore:
 
     def _load_observations(self) -> None:
         path = self.seed_dir / "observations.csv"
+        columns = ["feature_id", "metric", "timestamp", "value", "unit", "source_id", "status"]
         if not path.exists():
-            self.observations = pd.DataFrame(
-                columns=["id", "feature_id", "metric", "timestamp", "value", "unit",
-                         "source_id", "status"]
-            )
+            self.observations = pd.DataFrame(columns=columns)
             return
         df = pd.read_csv(path, parse_dates=["timestamp"])
         # Keep NaN as NaN. A missing measurement must never become a zero.

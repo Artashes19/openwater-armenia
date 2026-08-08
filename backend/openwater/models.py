@@ -14,10 +14,12 @@ from pydantic import BaseModel, Field
 # simulated value can never be silently presented as an official measurement.
 SourceStatus = Literal["official", "secondary", "derived", "simulated"]
 
-FeatureKind = Literal["admin", "river", "lake", "reservoir", "station"]
+FeatureKind = Literal["admin", "river", "lake", "reservoir", "station", "reach"]
 
 # Layer names shared with the frontend. One layer per toggleable map layer.
-LayerName = Literal["admin", "rivers", "lakes", "reservoirs", "stations"]
+# "rivers" is OSM display geometry; "reaches" is the HydroRIVERS hydrological
+# network that carries discharge, catchment and upstream/downstream topology.
+LayerName = Literal["admin", "rivers", "lakes", "reservoirs", "stations", "reaches"]
 
 
 class Source(BaseModel):

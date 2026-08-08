@@ -2,10 +2,13 @@ import maplibregl, { Map as MapLibreMap, type StyleSpecification } from 'maplibr
 import { fetchLayer } from './api';
 import type { LayerName } from './types';
 
-export const LAYER_ORDER: LayerName[] = ['admin', 'rivers', 'lakes', 'reservoirs', 'stations'];
+export const LAYER_ORDER: LayerName[] = [
+  'admin', 'reaches', 'rivers', 'lakes', 'reservoirs', 'stations',
+];
 
 export const LAYER_LABELS: Record<LayerName, string> = {
   admin: 'Administrative areas',
+  reaches: 'Flow network (by discharge)',
   rivers: 'Rivers',
   lakes: 'Lakes & ponds',
   reservoirs: 'Reservoirs',
@@ -14,11 +17,16 @@ export const LAYER_LABELS: Record<LayerName, string> = {
 
 export const LAYER_COLORS: Record<LayerName, string> = {
   admin: '#8fa3bf',
+  reaches: '#6fd4ff',
   rivers: '#4aa3df',
   lakes: '#2f7fd1',
   reservoirs: '#27c2b0',
   stations: '#f0a63a',
 };
+
+// The flow network is dense and unnamed, so it starts hidden; the named OSM
+// river layer is the better default view.
+export const DEFAULT_HIDDEN: LayerName[] = ['reaches'];
 
 const ARMENIA_BOUNDS: [number, number, number, number] = [43.4, 38.8, 46.7, 41.4];
 
@@ -66,7 +74,9 @@ export async function createMap(
   map.addControl(
     new maplibregl.AttributionControl({
       customAttribution:
-        'Boundaries © geoBoundaries (CC BY) · Hydrography © OpenStreetMap contributors (ODbL) · Observation points derived · Values simulated',
+        'Boundaries © geoBoundaries (CC BY) · Hydrography © OpenStreetMap contributors (ODbL) · '
+        + 'Flow network © HydroSHEDS/HydroRIVERS · Precipitation ERA5-Land via Open-Meteo (CC BY) · '
+        + 'Observation points derived · Values modelled, not gauged',
     }),
     'bottom-right',
   );
@@ -76,7 +86,9 @@ export async function createMap(
 
   const collections = new Map<LayerName, GeoJSON.FeatureCollection>();
   const featureIndex = new Map<string, GeoJSON.Feature>();
-  const visible = new Set<LayerName>(['admin', 'rivers', 'lakes', 'reservoirs', 'stations']);
+  const visible = new Set<LayerName>(
+    LAYER_ORDER.filter((layer) => !DEFAULT_HIDDEN.includes(layer)),
+  );
 
   const loaded = await Promise.all(LAYER_ORDER.map((layer) => fetchLayer(layer)));
   LAYER_ORDER.forEach((layer, index) => {
@@ -98,7 +110,10 @@ export async function createMap(
   addDataLayers(map);
   addOverlayLayers(map);
 
-  const interactive = ['admin-fill', 'rivers-line', 'lakes-fill', 'reservoirs-fill', 'stations-circle'];
+  const interactive = [
+    'admin-fill', 'reaches-line', 'rivers-line', 'lakes-fill',
+    'reservoirs-fill', 'stations-circle',
+  ];
 
   map.on('click', (event) => {
     const hits = map.queryRenderedFeatures(event.point, { layers: interactive });
@@ -192,6 +207,8 @@ function layerIdsFor(layer: LayerName): string[] {
   switch (layer) {
     case 'admin':
       return ['admin-fill', 'admin-line'];
+    case 'reaches':
+      return ['reaches-line'];
     case 'rivers':
       return ['rivers-line'];
     case 'lakes':
@@ -216,6 +233,27 @@ function addDataLayers(map: MapLibreMap): void {
     type: 'line',
     source: 'admin',
     paint: { 'line-color': LAYER_COLORS.admin, 'line-width': 0.8, 'line-opacity': 0.7 },
+  });
+
+  // Width encodes real modelled discharge, so the trunk network reads at a
+  // glance. Log-ish stops because discharge spans four orders of magnitude.
+  map.addLayer({
+    id: 'reaches-line',
+    type: 'line',
+    source: 'reaches',
+    layout: { visibility: 'none' },
+    paint: {
+      'line-color': LAYER_COLORS.reaches,
+      'line-width': [
+        'interpolate', ['linear'], ['get', 'discharge_avg_m3s'],
+        0, 0.4,
+        1, 1.2,
+        10, 2.6,
+        50, 4.5,
+        100, 6,
+      ],
+      'line-opacity': 0.75,
+    },
   });
 
   map.addLayer({

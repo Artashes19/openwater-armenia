@@ -50,13 +50,33 @@
     "notes": "NOT an official gauge network. Positions are computed by snapping real OSM cities and towns onto the nearest real named river within 6000 m. Armenia's water monitoring network is operated by the Hydrometeorology and Monitoring Center SNCO under the Ministry of Environment, and is not published as open geodata; these points stand in for it so the spatial workflow can be shown."
   },
   {
-    "id": "src-simulated-observations",
-    "name": "Simulated discharge and water level series",
-    "organization": "OpenWater Armenia (this project)",
-    "url": "https://github.com/openwater-armenia/hackathon-mvp#simulated-observations",
+    "id": "src-hydrorivers",
+    "name": "HydroRIVERS v1.0 (HydroSHEDS)",
+    "organization": "World Wildlife Fund / McGill University",
+    "url": "https://www.hydrosheds.org/products/hydrorivers",
     "retrieved_at": "2026-08-08",
-    "status": "simulated",
-    "license": "CC0 1.0",
-    "notes": "Entirely synthetic. Generated with a fixed seed from a seasonal snowmelt model plus noise and a per-station trend. Reproduces the shape of an Armenian river regime but carries NO information about real conditions. Never cite these values as measurements."
+    "status": "secondary",
+    "license": "HydroSHEDS License (free for non-commercial and commercial use)",
+    "notes": "River network at 15 arc-second resolution. Long-term average discharge is modelled by WaterGAP, not gauged, so it describes typical conditions rather than any particular day. Also supplies upstream catchment area, Strahler order and the NEXT_DOWN links used for upstream/downstream queries."
+  },
+  {
+    "id": "src-era5-precipitation",
+    "name": "ERA5-Land daily precipitation via Open-Meteo",
+    "organization": "ECMWF / Copernicus, served by Open-Meteo",
+    "url": "https://open-meteo.com/en/docs/historical-weather-api",
+    "retrieved_at": "2026-08-08",
+    "status": "secondary",
+    "license": "CC BY 4.0 (Copernicus), Open-Meteo API terms",
+    "notes": "Reanalysis, not a rain gauge: ERA5-Land assimilates observations into a physical model on a roughly 9 km grid. Real and defensible for regional totals, but it will not reproduce a specific gauge reading, and it smooths the extremes that matter in mountain terrain."
+  },
+  {
+    "id": "src-glofas-discharge",
+    "name": "GloFAS v4 daily river discharge via Open-Meteo",
+    "organization": "ECMWF / Copernicus Emergency Management Service",
+    "url": "https://open-meteo.com/en/docs/flood-api",
+    "retrieved_at": "2026-08-08",
+    "status": "secondary",
+    "license": "CC BY 4.0 (Copernicus), Open-Meteo API terms",
+    "notes": "Modelled discharge on a 0.05 degree (~5 km) grid. That is coarse for Armenia's small mountain catchments, so this is attached ONLY to reaches where GloFAS agrees within a factor of 3 with HydroRIVERS' independent WaterGAP estimate. Reaches failing that check carry no daily series rather than a doubtful one."
   }
 ]

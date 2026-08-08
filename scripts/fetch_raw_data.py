@@ -18,6 +18,7 @@ import sys
 import time
 import urllib.parse
 import urllib.request
+import zipfile
 from pathlib import Path
 
 DATA_ROOT = Path(os.environ.get("OPENWATER_DATA_ROOT", "data")).expanduser()
@@ -143,15 +144,42 @@ def main() -> int:
     fetch_overpass(Q_WATERBODIES, RAW / "osm_waterbodies.json", args.force)
     fetch_overpass(Q_SETTLEMENTS, RAW / "osm_settlements.json", args.force)
 
-    print("\n[3/3] OpenStreetMap monitoring infrastructure (may be sparse)")
+    print("\n[3/4] OpenStreetMap monitoring infrastructure (may be sparse)")
     try:
         fetch_overpass(Q_MONITORING, RAW / "osm_monitoring.json", args.force)
     except Exception as exc:  # noqa: BLE001
         print(f"  none found ({exc}); stations will be derived from river geometry")
         (RAW / "osm_monitoring.json").write_text(json.dumps({"elements": []}))
 
+    print("\n[4/4] HydroSHEDS HydroRIVERS (real discharge, catchment, network topology)")
+    fetch_hydrorivers(args.force)
+
     print("\nDone.")
     return 0
+
+
+def fetch_hydrorivers(force: bool = False) -> None:
+    """HydroRIVERS v1.0, Europe/Middle East tile — Armenia sits inside it.
+
+    This is the only large download (65 MB zipped, ~250 MB extracted) and it is
+    what gives every river reach a real long-term discharge, a real upstream
+    catchment area, and the NEXT_DOWN links that make upstream/downstream
+    queries possible.
+    """
+    archive = RAW / "HydroRIVERS_v10_eu_shp.zip"
+    extracted = RAW / "hydrorivers"
+    fetch_url(
+        "https://data.hydrosheds.org/file/HydroRIVERS/HydroRIVERS_v10_eu_shp.zip",
+        archive,
+        force,
+    )
+    if extracted.exists() and not force:
+        print(f"  cached  {extracted.name}/ already extracted")
+        return
+    print(f"  unzip   {archive.name}")
+    with zipfile.ZipFile(archive) as bundle:
+        bundle.extractall(extracted)
+    print(f"  saved   {extracted}/")
 
 
 if __name__ == "__main__":

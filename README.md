@@ -11,36 +11,62 @@ viewport, visible layers, time range) and can change the map after answering.
 
 ---
 
-## What is real and what is not
+## What the data is
 
-This distinction is enforced in the code, surfaced in the UI, and repeated in
-the agent's system prompt. Read it before demoing.
+Nothing in this build is simulated. Every value comes from a real published
+dataset. But "real" is not the same as "measured", and the difference is
+enforced in code, surfaced in the UI, and repeated in the agent's prompt.
 
 | Part of the dataset | Status | Where it comes from |
 |---|---|---|
 | Administrative boundaries (country, 11 marzes) | **Secondary** | geoBoundaries (CC BY 4.0) |
 | 121 named rivers | **Secondary** | OpenStreetMap via Overpass (ODbL) |
 | 53 lakes and ponds, 38 reservoirs | **Secondary** | OpenStreetMap via Overpass (ODbL) |
-| 44 observation points | **Derived** | Real OSM towns snapped onto real named rivers |
-| 19,520 discharge / water-level records | **Simulated** | Seeded synthetic model — **no real information** |
+| 1,506 river reaches — discharge, catchment, flow topology | **Secondary** | HydroRIVERS v1.0 (HydroSHEDS) |
+| 44 observation points | **Derived** | Real OSM towns placed on real named rivers |
+| Daily precipitation, 2023–2025 (48,224 records) | **Secondary** | ERA5-Land reanalysis via Open-Meteo |
+| Daily river discharge — *not in this snapshot, see below* | **Secondary** | GloFAS v4 via Open-Meteo |
 
-All geometry is real. Lengths, areas, distances and "what is inside this region"
-are real facts about real geography.
+**All geometry is real.** Lengths, areas, distances, catchment sizes and "what
+is inside this region" are real facts about real geography.
 
-**Station positions are derived, not an official network.** Armenia's water
-monitoring is run by the Hydrometeorology and Monitoring Center SNCO under the
-Ministry of Environment, and is not published as open geodata. OpenStreetMap's
-Armenian `monitoring_station` nodes turned out to be seismic, weather and air
-quality — none are water gauges — so the observation points here stand in for a
-gauge network so the spatial workflow can be demonstrated.
+**Observation values are modelled, not gauged.** ERA5-Land and GloFAS are
+physical models constrained by observations. They are legitimate evidence about
+real conditions, and the agent reports them as real — but it says *modelled* or
+*reanalysis*, never *measured*, and notes that they smooth the local extremes
+that matter in mountain terrain.
 
-**Every observation value is simulated.** They are generated from a seeded
-seasonal snowmelt model. They reproduce the *shape* of an Armenian river regime
-and nothing else. Never cite them as measurements.
+**Observation-point positions are derived, not an official network.** Armenia's
+water monitoring is run by the Hydrometeorology and Monitoring Center SNCO under
+the Ministry of Environment and is not published as open geodata; its portal
+(`emi.am`) and the national open-data portal (`data.gov.am`) do not resolve.
+OpenStreetMap's Armenian `monitoring_station` nodes turned out to be seismic,
+weather and air-quality sites — none are water gauges. So these points stand in
+for a gauge network. **No genuinely *official* Armenian measurement source was
+found**; if you have access to one, dropping it in is a data change, not a code
+change.
 
-Replacing the simulated series with real data is a drop-in change: write real
-rows into `data/seed/observations.csv` with a source whose status is `official`,
-and the labelling throughout the stack follows automatically.
+### Discharge: what is and is not here
+
+**Every one of the 1,506 reaches carries a real long-term average discharge**
+(`discharge_avg_m3s`, from HydroRIVERS/WaterGAP). That is always available and
+is what the connectivity answers are built on.
+
+The **daily** GloFAS discharge series is not in the committed snapshot. GloFAS
+runs on a ~5 km grid that does not resolve most Armenian mountain catchments —
+snapping naively, 28 of 44 observation points picked up the wrong river, with
+`Azat at Artashat` reporting the Araks' 186 m³/s as the Azat's. The pipeline
+therefore cross-checks every candidate reach against HydroRIVERS' independent
+WaterGAP estimate and keeps only those agreeing within a factor of 3; 139 of 305
+candidates passed when measured. Building the series then exhausted Open-Meteo's
+hourly free-tier budget, so it is omitted rather than half-populated.
+
+To add it, re-run the fetcher — the probe results are cached under
+`$OPENWATER_DATA_ROOT/work`, so it resumes rather than repaying:
+
+```bash
+python scripts/fetch_observations.py
+```
 
 ---
 
@@ -69,7 +95,7 @@ Then edit `.env`:
 - `DEEPSEEK_BASE_URL` / `DEEPSEEK_MODEL` — native DeepSeek
   (`https://api.deepseek.com/v1` + `deepseek-chat`) or any OpenAI-compatible
   gateway. Verified working through OpenRouter with
-  `deepseek/deepseek-v4-flash`.
+  `deepseek/deepseek-v4-pro`.
 - `OPENWATER_DATA_ROOT` — where large downloads and cluster artifacts live.
   Point it at your own WEKA path; nothing user-specific is hard-coded.
 
@@ -79,11 +105,17 @@ The demo snapshots in `data/seed/` are committed, so **you can skip this** —
 it is only needed to refresh from upstream.
 
 ```bash
-python scripts/fetch_raw_data.py && python scripts/build_seed_data.py
+python scripts/fetch_raw_data.py && python scripts/build_seed_data.py && python scripts/fetch_observations.py
 ```
 
-Raw extracts (~13 MB) and full-resolution intermediates go to
+The three stages are separate on purpose: `fetch_raw_data` downloads upstream
+extracts (~80 MB including HydroRIVERS), `build_seed_data` is offline and
+deterministic, and `fetch_observations` calls the Open-Meteo APIs for the time
+series. Raw extracts and full-resolution intermediates go to
 `$OPENWATER_DATA_ROOT`; only the simplified snapshots land in the repo.
+
+`fetch_observations` is rate-limited by Open-Meteo and backs off automatically;
+a full run takes a few minutes.
 
 ### 4. Run
 
@@ -132,16 +164,21 @@ is always shown in the sidebar and echoed back in the answer.
 
 1. What rivers, lakes, reservoirs and stations are inside this selected area?
 2. Highlight reservoirs in this area that are within 10 km of a monitoring station.
-3. Which stations here declined in the latest period compared with the previous period?
-4. Inside this polygon, find stations on or near rivers, compare the latest
-   period with the previous one, highlight the largest declines, and explain what
-   data is missing.
+3. Which observation points here had less precipitation in the most recent 30
+   days than in the 30 days before?
+4. Inside this polygon, find observation points on or near rivers, compare the
+   latest period with the previous one, highlight the largest declines, and
+   explain what data is missing.
 5. What can and cannot be concluded about this region from the available data?
+6. What drains into Lake Sevan, how large is its catchment, and which
+   observation points lie inside that basin?
 
 Question 4 is the multi-step one: it typically runs 5–6 tool calls and updates
 the map. Question 3 is where the grounding shows — the agent reports the
-declines *and* flags that every station moved together, which is the seasonal
-cycle rather than a site-specific change.
+declines *and* flags when every point moved together, which is the seasonal
+cycle rather than a site-specific change. Question 6 is checkable against
+published figures: the traced Sevan catchment comes out at 4,759 km² against a
+published ~4,900 km².
 
 ---
 
@@ -157,6 +194,7 @@ POST /api/ask
 agent.py ── one DeepSeek conversation, function calling
     │            │
     │            ├── tools/spatial.py      features_in_region, nearby_features, feature_details
+    │            ├── tools/network.py      trace_network (upstream / downstream)
     │            ├── tools/timeseries.py   aggregate, compare_periods, compare_regions
     │            └── tools/registry.py     schemas, dispatch, operation trace
     │
@@ -184,6 +222,22 @@ metres and reproducible.
 GeoJSON/CSV backing can be replaced with PostGIS without touching the agent or
 the API.
 
+### Connectivity is not proximity
+
+This is the distinction that matters most for water, and the two are separate
+tools on purpose:
+
+- `nearby_features` answers **how far apart**. Distance alone implies nothing —
+  two points 2 km apart can sit in different catchments across a ridge.
+- `trace_network` answers **connected by flowing water**, by walking
+  HydroRIVERS' `NEXT_DOWN` links. It also returns the real upstream catchment
+  area of the starting point.
+
+The agent is instructed to reach for `trace_network` whenever a question is
+about what drains into something, what lies below it, or what an upstream change
+would affect. Even then, downstream connectivity only shows water *can* travel
+that path — never that anything did, nor who is responsible.
+
 ### Grounding behaviour you can check
 
 - A feature with no data reports `available: false`, never `0`.
@@ -192,6 +246,8 @@ the API.
 - Proximity results always carry the "not causation" and "straight-line" caveats.
 - If every comparable feature moves the same way, the tool says so and points at
   seasonality.
+- Reaches whose two source models disagreed carry no discharge at all, rather
+  than a doubtful number.
 - An evidence item citing a source id that does not exist has it stripped, and
   the UI shows the warning.
 
@@ -275,13 +331,32 @@ base map-agent flow is solid.
 
 ## Known limitations
 
-- Observation values are simulated; no conclusion about real Armenian water
-  conditions can be drawn from this build.
-- Station positions are derived and do not correspond to real gauges.
+- **No official Armenian measurements.** Everything is modelled or
+  crowd-sourced. `data.gov.am` and `emi.am` do not resolve; `armstat.am` and
+  `env.am` publish PDFs, not machine-readable data. Nothing in the catalogue has
+  status `official`.
+- **Values are reanalysis, not gauge readings.** ERA5-Land (~9 km) and GloFAS
+  (~5 km) smooth the local extremes that matter most in mountain terrain.
+- **Discharge coverage is partial by design** — only cross-validated reaches
+  carry a daily series. This is a deliberate refusal to publish doubtful
+  numbers, not missing work.
+- **Observation-point positions are derived** and do not correspond to real
+  gauges.
 - OpenStreetMap tagging is inconsistent: a few reservoirs are tagged
   `water=lake` (and so appear in the lakes layer) and vice versa. The agent
   notices and reports this.
 - Rivers are merged by name, so two unrelated streams sharing a name become one
   feature.
+- The flow network is modelled at ~500 m; canals, pipes and diversions are
+  absent, which matters in the Ararat valley where much of the water is managed
+  infrastructure rather than natural channel.
 - Region geometry is simplified to about 30 m for the committed snapshot;
   full-resolution geometry is on WEKA.
+
+## Data sources considered and rejected
+
+Checked and confirmed available, not integrated in this pass: HydroBASINS
+(watershed polygons, 344 MB), HydroLAKES (lake volume and depth, 782 MB), JRC
+Global Surface Water (extent change 1984–2021), RiverATLAS (~280 attributes per
+reach, 2.3 GB). Checked and unusable: `data.gov.am` and `emi.am` (do not
+resolve), GRanD via globaldamwatch (does not resolve).

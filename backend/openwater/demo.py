@@ -43,25 +43,28 @@ DEMO_QUESTIONS: list[dict[str, Any]] = [
     },
     {
         "id": "q3-trend",
-        "question": "Which stations here declined in the latest period compared with the previous period?",
+        "question": (
+            "Which observation points here had less precipitation in the most recent "
+            "30 days than in the 30 days before?"
+        ),
         "expects": {
             "min_tool_calls": 2,
             "tools": ["features_in_region", "compare_periods"],
-            "must_label_simulated": True,
+            "must_label_modelled": True,
             "must_produce_map_action": True,
         },
     },
     {
         "id": "q4-multistep",
         "question": (
-            "Inside this polygon, find stations on or near rivers, compare the latest "
-            "period with the previous one, highlight the largest declines, and explain "
-            "what data is missing."
+            "Inside this polygon, find observation points on or near rivers, compare "
+            "the latest period with the previous one, highlight the largest declines, "
+            "and explain what data is missing."
         ),
         "expects": {
             "min_tool_calls": 3,
             "tools": ["features_in_region", "compare_periods"],
-            "must_label_simulated": True,
+            "must_label_modelled": True,
             "must_produce_map_action": True,
             "must_state_limitations": True,
         },
@@ -73,7 +76,20 @@ DEMO_QUESTIONS: list[dict[str, Any]] = [
             "min_tool_calls": 1,
             "tools": ["list_available_data"],
             "must_state_limitations": True,
-            "must_label_simulated": True,
+        },
+    },
+    {
+        "id": "q6-connectivity",
+        "question": (
+            "What drains into Lake Sevan, how large is its catchment, and which "
+            "observation points lie inside that basin?"
+        ),
+        "expects": {
+            "min_tool_calls": 1,
+            "tools": ["trace_network"],
+            "must_produce_map_action": True,
+            # The catchment is a published ~4,900 km2, so a correct answer is checkable.
+            "must_mention": ["catchment"],
         },
     },
 ]
