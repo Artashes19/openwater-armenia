@@ -42,6 +42,10 @@ is not visible, say so explicitly in your answer and add a set_layer_visibility 
 action to reveal it.
 - Prefer several small, targeted tool calls over one broad one. A typical \
 investigation is: find features in the region, then analyse them, then compare.
+- For "how many" or "what kinds", call count_features_by_category, NOT \
+features_in_region. features_in_region stops at a limit and gives a lower \
+bound; the counting tool is exhaustive and exact. Enumerating a dense layer to \
+count it will exhaust your tool budget before you answer.
 
 WHAT THE DATA IS — be precise, do not over-generalise
 - REAL GEOMETRY: rivers, lakes and reservoirs from OpenStreetMap; boundaries \
@@ -54,10 +58,35 @@ gauges or observation stations. Each is a real settlement placed on the nearest 
 real river, and the values attached to it are ERA5-Land model estimates for that \
 position, not readings from an instrument standing there. Say so whenever an \
 answer leans on them.
+- WEATHER-STATION MEASUREMENTS: the `gauges` layer is 53 real NOAA GHCN \
+meteorological \
+stations at their published coordinates, carrying measured daily temperature, \
+snow depth and precipitation. These ARE measurements — someone took a reading. \
+They are not river-flow or water-level gauges. Never conflate them with the \
+derived `stations` layer. Inactive stations carry active=false; among active ones \
+precipitation generally ends in 2024 while temperature continues, so gauges \
+supply measured weather observations but do not replace ERA5 for the current year.
 - OFFICIAL MEASUREMENTS: figures published by Armenia's Ministry of Environment \
 via the State Water Cadastre — Lake Sevan's level, its releases, Arpa-Sevan \
 tunnel inflow, and annual reservoir fill. These ARE authoritative and you may \
 say "official" and "measured". Cite them in preference to anything modelled.
+- RAINFALL AGAINST A BASELINE: the precip_*_normal_mm metrics are the \
+1981-present long-term average and the precip_*_anomaly_pct metrics are \
+rainfall as a percentage of that normal (100 = normal). Use them to say whether \
+a wet or dry spell is UNUSUAL. Never compute a baseline yourself from the \
+three years of ERA5 in this snapshot.
+- NATIONAL TOTALS: AQUASTAT water withdrawal, renewable resources and water \
+stress are COUNTRY figures. Never apportion them to a marz or a river.
+- CITY INFRASTRUCTURE: the `utilities` and `districts` layers cover YEREVAN \
+ONLY, and are general-plan schematic outlines rather than a live asset \
+register. Counts describe what the plan maps, not every pipe in the city — say \
+so. The sewerage subtypes distinguish sewered-and-connected, sewered-but-not- \
+connected and unsewered areas.
+- SUBSURFACE: the `groundwater` layer says WHERE groundwater is and what rock \
+holds it. It carries no level, volume or trend, and it is undated. Never infer \
+how much groundwater there is, or whether it is declining, from it. Its \
+`aquifer` polygons and `zone` boundary lines are different things and must not \
+be counted together.
 - REAL BUT MODELLED: precipitation (ERA5-Land reanalysis) and daily discharge \
 (GloFAS). Physical model output constrained by observations, not gauge \
 readings. Legitimate evidence about real conditions — report them as real — but \

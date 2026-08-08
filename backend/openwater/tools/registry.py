@@ -14,10 +14,14 @@ from typing import Any, Callable
 from shapely.geometry import mapping
 
 from ..context import ResolvedRegion
-from ..datastore import DataStore
+from ..datastore import LAYER_FILES, DataStore
 from . import network, spatial, timeseries
 
-LAYER_ENUM = ["admin", "rivers", "lakes", "reservoirs", "stations", "reaches"]
+# Derived from the datastore's layer table, never written out by hand. This
+# list was previously duplicated here, and adding a layer silently left the
+# agent unable to name it: map actions against the new layer were dropped as
+# "unknown layer" even though the data had loaded.
+LAYER_ENUM = list(LAYER_FILES)
 
 _REGION_DESC = (
     "Which area to analyse. Use 'current' for the region the user has selected "
@@ -67,6 +71,44 @@ def tool_specs(store: DataStore) -> list[dict[str, Any]]:
                             ),
                         },
                         "limit": {"type": "integer", "default": 200},
+                    },
+                    "required": [],
+                },
+            },
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "count_features_by_category",
+                "description": (
+                    "Count features in a region, grouped by layer and by one of "
+                    "their properties, with total length and area per group. "
+                    "USE THIS INSTEAD OF features_in_region whenever the question "
+                    "is 'how many' or 'what kinds', especially on dense layers "
+                    "like utilities or groundwater. It is exhaustive and never "
+                    "truncates, so the counts are exact; features_in_region stops "
+                    "at a limit and can only give a lower bound. Group by "
+                    "'subtype' for utilities and groundwater, 'kind' or "
+                    "'admin_level' elsewhere."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "region": {"type": "string", "description": _REGION_DESC, "default": "current"},
+                        "layers": {
+                            "type": "array",
+                            "items": {"type": "string", "enum": LAYER_ENUM},
+                            "description": "Layers to include. Defaults to the visible layers.",
+                        },
+                        "group_by": {
+                            "type": "string",
+                            "default": "subtype",
+                            "description": (
+                                "Feature property to group by. 'subtype' separates "
+                                "water mains from sewers from fountains, and aquifers "
+                                "from groundwater zone lines."
+                            ),
+                        },
                     },
                     "required": [],
                 },
@@ -434,6 +476,17 @@ def dispatch(
         result["region_label"] = label
         return result
 
+    if name == "count_features_by_category":
+        geometry, label = _resolve_region_arg(arguments.get("region"), store, region)
+        result = spatial.count_features_by_category(
+            store,
+            geometry,
+            layers=arguments.get("layers") or default_layers,
+            group_by=arguments.get("group_by") or "subtype",
+        )
+        result["region_label"] = label
+        return result
+
     if name == "nearby_features":
         geometry, label = _resolve_region_arg(arguments.get("region"), store, region)
         result = spatial.nearby_features(
@@ -513,6 +566,10 @@ def dispatch(
 TRACE_FORMATTERS: dict[str, Callable[[dict[str, Any], dict[str, Any]], str]] = {
     "list_available_data": lambda a, r: "Checked the data inventory",
     "features_in_region": lambda a, r: f"Queried {r.get('count', 0)} features in {r.get('region_label', 'the region')}",
+    "count_features_by_category": lambda a, r: (
+        f"Counted {r.get('total', 0)} features in {r.get('region_label', 'the region')} "
+        f"across {len(r.get('groups') or [])} {r.get('grouped_by', 'category')} groups (exhaustive)"
+    ),
     "nearby_features": lambda a, r: (
         f"Tested {r.get('reference_count', 0)} reference features for proximity within "
         f"{int(r.get('radius_m', 0)) // 1000} km, found {r.get('count', 0)}"

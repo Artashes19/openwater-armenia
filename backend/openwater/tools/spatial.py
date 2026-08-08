@@ -109,6 +109,92 @@ def features_in_region(
     }
 
 
+def count_features_by_category(
+    store: DataStore,
+    region: dict[str, Any],
+    layers: Sequence[str] | None = None,
+    group_by: str = "subtype",
+) -> dict[str, Any]:
+    """Count features in a region, grouped by layer and by one property.
+
+    ``features_in_region`` lists features and truncates at a limit, which makes
+    it the wrong tool for "how many of X are there". Asked that, the agent has
+    no choice but to enumerate and re-enumerate with a larger limit, and a
+    dense layer can burn the whole tool budget before answering. This counts
+    without listing, so the number is exact and cheap.
+
+    The count is exhaustive: there is no limit, and nothing is truncated. Total
+    length and area per group come along because "how much sewer is there" is
+    usually the real question behind "how many sewers".
+    """
+    region_geom = shape(region)
+    if not region_geom.is_valid:
+        region_geom = region_geom.buffer(0)
+
+    wanted = set(layers) if layers else None
+    groups: dict[tuple[str, str], dict[str, Any]] = {}
+    total = 0
+    source_ids: set[str] = set()
+
+    for feature_id in store.candidate_ids(region_geom):
+        feature = store.feature(feature_id)
+        if feature is None:
+            continue
+        if wanted is not None and feature.layer not in wanted:
+            continue
+        geom = store.geometry(feature_id)
+        if geom is None or not region_geom.intersects(geom):
+            continue
+
+        # A feature with no value for the grouping property is counted under an
+        # explicit label rather than dropped, so the parts always sum to the total.
+        raw = feature.properties.get(group_by)
+        category = str(raw) if raw not in (None, "") else f"(no {group_by})"
+        key = (feature.layer, category)
+        bucket = groups.setdefault(key, {
+            "layer": feature.layer,
+            group_by: category,
+            "count": 0,
+            "length_km": 0.0,
+            "area_km2": 0.0,
+            "example_ids": [],
+        })
+        bucket["count"] += 1
+        total += 1
+        source_ids.add(feature.source_id)
+
+        measured = _measure(region_geom.intersection(geom))
+        bucket["length_km"] += measured.get("length_km", 0.0)
+        bucket["area_km2"] += measured.get("area_km2", 0.0)
+        if len(bucket["example_ids"]) < 3:
+            bucket["example_ids"].append(feature.id)
+
+    records = []
+    for bucket in groups.values():
+        bucket["length_km"] = round(bucket["length_km"], 3) or None
+        bucket["area_km2"] = round(bucket["area_km2"], 4) or None
+        records.append({k: v for k, v in bucket.items() if v is not None})
+    records.sort(key=lambda r: (r["layer"], -r["count"]))
+
+    by_layer: dict[str, int] = {}
+    for record in records:
+        by_layer[record["layer"]] = by_layer.get(record["layer"], 0) + record["count"]
+
+    return {
+        "operation": "count_features_by_category",
+        "total": total,
+        "grouped_by": group_by,
+        "count_by_layer": by_layer,
+        "groups": records,
+        "source_ids": sorted(source_ids),
+        "truncated": False,
+        "notes": [
+            "Exhaustive count — nothing was truncated, so these totals are exact.",
+            f"Features with no '{group_by}' value are grouped under '(no {group_by})'.",
+        ],
+    }
+
+
 def nearby_features(
     store: DataStore,
     target_layers: Sequence[str],
