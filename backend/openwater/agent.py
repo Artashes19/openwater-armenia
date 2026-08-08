@@ -1,0 +1,350 @@
+"""The map agent. One DeepSeek conversation, function calling, no free-form SQL.
+
+Everything the model can do goes through openwater.tools.registry. Everything it
+asks the map to do goes through openwater.mapactions. This module only runs the
+loop and assembles the response.
+"""
+from __future__ import annotations
+
+import json
+import logging
+from typing import Any
+
+import httpx
+from pydantic import BaseModel, Field
+
+from .config import Settings, get_settings
+from .context import MapContext, ResolvedRegion, resolve_region
+from .datastore import DataStore
+from .mapactions import validate_actions
+from .tools.registry import dispatch, format_trace, tool_specs
+
+log = logging.getLogger(__name__)
+
+SYSTEM_PROMPT = """\
+You are the analysis agent for OpenWater Armenia, an interactive map of Armenian \
+water data. You answer questions about whatever region the user has selected.
+
+HOW YOU WORK
+- You are given the map state as structured data. Trust it; you cannot see the screen.
+- You never calculate spatial relationships, distances, means or trends yourself. \
+You call the provided tools and report what they return.
+- You never write SQL and never invent feature ids. Ids come from tool results.
+- Default to the layers that are currently visible. If you must consult a layer that \
+is not visible, say so explicitly in your answer and add a set_layer_visibility \
+action to reveal it.
+- Prefer several small, targeted tool calls over one broad one. A typical \
+investigation is: find features in the region, then analyse them, then compare.
+
+WHAT IS REAL AND WHAT IS NOT — be precise about this, do not over-generalise
+- REAL: all geometry. River, lake and reservoir shapes come from OpenStreetMap; \
+administrative boundaries come from geoBoundaries. Names, lengths, areas, \
+distances and which features lie inside a region are real facts about real \
+geography. Report them as such.
+- DERIVED: station positions. They are real towns snapped onto real rivers, not \
+an official monitoring network. Say so when the answer depends on stations.
+- SIMULATED: only the observation VALUES — discharge and water level, and every \
+mean, trend and period comparison computed from them. Never present these as \
+measurements of real conditions.
+Never call a geometry simulated, and never call an observation value real.
+
+GROUNDING RULES — these are not negotiable
+- Never invent a measurement. If a value is absent, say "not available"; never \
+report it as zero or guess it.
+- Proximity is never evidence of influence, responsibility or causation. Report \
+distance as distance.
+- If the data cannot answer the question, say what is missing rather than \
+producing a confident answer.
+- Always cite source ids in your evidence. They come back with every tool result.
+
+FINISHING
+When you have enough evidence, call submit_answer exactly once. It must include \
+the answer, the evidence with source ids, the limitations, and the map actions \
+that show the result. Do not describe your reasoning process — the interface \
+already shows the user a short trace of the operations you ran.
+"""
+
+
+class Evidence(BaseModel):
+    statement: str
+    feature_ids: list[str] = Field(default_factory=list)
+    source_ids: list[str] = Field(default_factory=list)
+
+
+class AgentResponse(BaseModel):
+    answer: str
+    evidence: list[Evidence] = Field(default_factory=list)
+    limitations: list[str] = Field(default_factory=list)
+    operations: list[str] = Field(default_factory=list)
+    map_actions: list[dict[str, Any]] = Field(default_factory=list)
+    sources: list[dict[str, Any]] = Field(default_factory=list)
+    region: dict[str, Any] = Field(default_factory=dict)
+    warnings: list[str] = Field(default_factory=list)
+    model: str = ""
+    tool_call_count: int = 0
+
+
+class AgentError(RuntimeError):
+    """Raised when the model endpoint cannot be used at all."""
+
+
+def describe_map_context(context: MapContext, region: ResolvedRegion, store: DataStore) -> str:
+    """The compact, structured view of the map handed to the model each turn."""
+    selected = [
+        {"id": fid, "name": store.feature(fid).name, "layer": store.feature(fid).layer}
+        for fid in context.selected_feature_ids
+        if store.feature(fid) is not None
+    ]
+    bounds = region.to_shape().bounds
+    payload = {
+        "region": {
+            "origin": region.origin,
+            "label": region.label,
+            "bbox": [round(v, 5) for v in bounds],
+            "geometry_type": region.geometry.get("type"),
+        },
+        "selected_features": selected,
+        "viewport": context.viewport.model_dump() if context.viewport else None,
+        "visible_layers": context.visible_layers,
+        "filters": context.filters,
+        "time_range": context.time_range.model_dump() if context.time_range else None,
+        "available_layers": {k: len(v) for k, v in store.by_layer.items()},
+        "available_metrics": sorted(store.metrics),
+        "observation_time_range": store.observation_time_range(),
+    }
+    return "CURRENT MAP STATE\n" + json.dumps(payload, ensure_ascii=False, indent=2)
+
+
+class DeepSeekAgent:
+    def __init__(self, store: DataStore, settings: Settings | None = None) -> None:
+        self.store = store
+        self.settings = settings or get_settings()
+
+    async def ask(self, question: str, context: MapContext) -> AgentResponse:
+        settings = self.settings
+        if not settings.agent_configured:
+            raise AgentError(
+                "DEEPSEEK_API_KEY is not set. Copy .env.example to .env and add a key."
+            )
+
+        region = resolve_region(context, self.store)
+        specs = tool_specs(self.store)
+
+        messages: list[dict[str, Any]] = [
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {
+                "role": "user",
+                "content": describe_map_context(context, region, self.store)
+                + "\n\nQUESTION\n"
+                + question,
+            },
+        ]
+
+        operations: list[str] = []
+        used_source_ids: set[str] = set()
+        tool_call_count = 0
+        answer_payload: dict[str, Any] | None = None
+        fallback_text = ""
+
+        async with httpx.AsyncClient(timeout=settings.agent_timeout_seconds) as client:
+            for round_index in range(settings.agent_max_tool_rounds):
+                message = await self._chat(client, messages, specs)
+                messages.append(message)
+
+                tool_calls = message.get("tool_calls") or []
+                if not tool_calls:
+                    fallback_text = (message.get("content") or "").strip()
+                    break
+
+                for call in tool_calls:
+                    name = call["function"]["name"]
+                    arguments = _parse_arguments(call["function"].get("arguments"))
+                    tool_call_count += 1
+
+                    if name == "submit_answer":
+                        answer_payload = arguments
+                        break
+
+                    result = dispatch(
+                        name, arguments, self.store, region, context.visible_layers
+                    )
+                    used_source_ids.update(result.get("source_ids") or [])
+                    operations.append(format_trace(name, arguments, result))
+                    messages.append(
+                        {
+                            "role": "tool",
+                            "tool_call_id": call["id"],
+                            "content": json.dumps(result, ensure_ascii=False, default=str),
+                        }
+                    )
+
+                if answer_payload is not None:
+                    break
+
+                if round_index == settings.agent_max_tool_rounds - 1:
+                    operations.append(
+                        f"Stopped after {settings.agent_max_tool_rounds} tool rounds"
+                    )
+
+        return self._build_response(
+            answer_payload, fallback_text, operations, used_source_ids, region, tool_call_count
+        )
+
+    async def _chat(
+        self,
+        client: httpx.AsyncClient,
+        messages: list[dict[str, Any]],
+        specs: list[dict[str, Any]],
+    ) -> dict[str, Any]:
+        settings = self.settings
+        body: dict[str, Any] = {
+            "model": settings.deepseek_model,
+            "messages": messages,
+            "tools": specs,
+            "tool_choice": "auto",
+            "temperature": 0.1,
+        }
+        if settings.deepseek_provider_order:
+            # OpenRouter-specific routing hint; harmless on other gateways.
+            body["provider"] = {
+                "order": settings.deepseek_provider_order,
+                "allow_fallbacks": True,
+            }
+
+        response = await client.post(
+            f"{settings.deepseek_base_url}/chat/completions",
+            headers={
+                "Authorization": f"Bearer {settings.deepseek_api_key}",
+                "Content-Type": "application/json",
+            },
+            json=body,
+        )
+        if response.status_code >= 400:
+            raise AgentError(_explain_http_error(response, settings))
+
+        payload = response.json()
+        if "choices" not in payload:
+            raise AgentError(f"Unexpected response from model endpoint: {payload}")
+        return payload["choices"][0]["message"]
+
+    def _build_response(
+        self,
+        answer_payload: dict[str, Any] | None,
+        fallback_text: str,
+        operations: list[str],
+        used_source_ids: set[str],
+        region: ResolvedRegion,
+        tool_call_count: int,
+    ) -> AgentResponse:
+        warnings: list[str] = []
+
+        if answer_payload is None:
+            warnings.append(
+                "The model finished without calling submit_answer, so no map actions "
+                "were produced."
+            )
+            answer_payload = {
+                "answer": fallback_text or "The agent did not produce an answer.",
+                "evidence": [],
+                "limitations": ["The agent did not report its limitations."],
+                "map_actions": [],
+            }
+
+        evidence: list[Evidence] = []
+        for raw in answer_payload.get("evidence") or []:
+            if not isinstance(raw, dict) or not raw.get("statement"):
+                continue
+            item = Evidence(
+                statement=str(raw["statement"]),
+                feature_ids=[f for f in (raw.get("feature_ids") or []) if isinstance(f, str)],
+                source_ids=[s for s in (raw.get("source_ids") or []) if isinstance(s, str)],
+            )
+            unknown = [s for s in item.source_ids if self.store.source(s) is None]
+            if unknown:
+                warnings.append(
+                    "Evidence cited unknown source id(s): " + ", ".join(unknown)
+                )
+                item.source_ids = [s for s in item.source_ids if s not in unknown]
+            used_source_ids.update(item.source_ids)
+            evidence.append(item)
+
+        if evidence and not any(e.source_ids for e in evidence):
+            warnings.append("No evidence item carried a source id.")
+
+        actions, action_warnings = validate_actions(
+            answer_payload.get("map_actions"),
+            self.store,
+            region_bbox=[round(v, 6) for v in region.to_shape().bounds],
+        )
+        warnings.extend(action_warnings)
+
+        limitations = [str(x) for x in (answer_payload.get("limitations") or []) if str(x).strip()]
+        if not limitations:
+            limitations = ["The agent did not state any limitations for this answer."]
+
+        sources = [
+            self.store.source(sid).model_dump(mode="json")
+            for sid in sorted(used_source_ids)
+            if self.store.source(sid) is not None
+        ]
+        if any(s["status"] == "simulated" for s in sources):
+            limitations.append(
+                "All observation values in this dataset are simulated and describe no "
+                "real measurement."
+            )
+
+        return AgentResponse(
+            answer=str(answer_payload.get("answer") or "").strip() or "No answer produced.",
+            evidence=evidence,
+            limitations=limitations,
+            operations=operations,
+            map_actions=actions,
+            sources=sources,
+            region={"origin": region.origin, "label": region.label},
+            warnings=warnings,
+            model=self.settings.deepseek_model,
+            tool_call_count=tool_call_count,
+        )
+
+
+def _parse_arguments(raw: Any) -> dict[str, Any]:
+    if isinstance(raw, dict):
+        return raw
+    if not raw:
+        return {}
+    try:
+        parsed = json.loads(raw)
+        return parsed if isinstance(parsed, dict) else {}
+    except json.JSONDecodeError:
+        log.warning("Could not parse tool arguments: %r", raw)
+        return {}
+
+
+def _explain_http_error(response: httpx.Response, settings: Settings) -> str:
+    """Turn a gateway error into something actionable rather than a raw dump."""
+    try:
+        detail = response.json()
+    except ValueError:
+        detail = {"message": response.text[:500]}
+
+    message = ""
+    if isinstance(detail, dict):
+        error = detail.get("error")
+        message = (error or {}).get("message", "") if isinstance(error, dict) else str(error or "")
+
+    if "No allowed providers" in message:
+        metadata = detail.get("error", {}).get("metadata", {}) if isinstance(detail, dict) else {}
+        available = ", ".join(metadata.get("available_providers") or []) or "unknown"
+        return (
+            "The gateway refused to route this model because the API key's provider "
+            f"allowlist does not match. Providers available for {settings.deepseek_model}: "
+            f"{available}. Fix this in your OpenRouter provider preferences, or set "
+            "DEEPSEEK_PROVIDER_ORDER in .env to one of them."
+        )
+    if response.status_code == 401:
+        return "The model endpoint rejected the API key (401). Check DEEPSEEK_API_KEY."
+    if response.status_code == 402:
+        return "The model endpoint reports insufficient credit (402)."
+    if response.status_code == 429:
+        return "The model endpoint is rate limiting requests (429). Try again shortly."
+    return f"Model endpoint returned HTTP {response.status_code}: {message or response.text[:300]}"

@@ -1,0 +1,195 @@
+"""Loads the demo snapshots and holds the spatial/temporal indices.
+
+This is the only module that knows how data is stored. Everything above it
+talks to the analysis functions in ``openwater.tools``, so the GeoJSON/CSV
+backing can be swapped for PostGIS later without touching the agent or the API.
+"""
+from __future__ import annotations
+
+import json
+from functools import lru_cache
+from pathlib import Path
+from typing import Any, Iterable
+
+import pandas as pd
+from pyproj import Transformer
+from shapely.geometry import shape
+from shapely.geometry.base import BaseGeometry
+from shapely.ops import transform as shapely_transform
+from shapely.strtree import STRtree
+
+from .config import GEOGRAPHIC_CRS, METRIC_CRS, get_settings
+from .models import Feature, LayerName, Metric, Observation, Source
+
+_TO_METRIC = Transformer.from_crs(GEOGRAPHIC_CRS, METRIC_CRS, always_xy=True)
+
+LAYER_FILES: dict[LayerName, str] = {
+    "admin": "admin.geojson",
+    "rivers": "rivers.geojson",
+    "lakes": "lakes.geojson",
+    "reservoirs": "reservoirs.geojson",
+    "stations": "stations.geojson",
+}
+
+
+def to_metric(geom: BaseGeometry) -> BaseGeometry:
+    """Project a WGS84 geometry into the metric CRS used for distances/areas."""
+    return shapely_transform(_TO_METRIC.transform, geom)
+
+
+class DataStore:
+    def __init__(self, seed_dir: Path) -> None:
+        self.seed_dir = seed_dir
+        self.features: dict[str, Feature] = {}
+        self.by_layer: dict[str, list[Feature]] = {name: [] for name in LAYER_FILES}
+        self.sources: dict[str, Source] = {}
+        self.metrics: dict[str, Metric] = {}
+        self.observations = pd.DataFrame()
+
+        self._shapes: dict[str, BaseGeometry] = {}
+        self._metric_shapes: dict[str, BaseGeometry] = {}
+        self._tree: STRtree | None = None
+        self._tree_ids: list[str] = []
+
+        self._load()
+
+    # -- loading ----------------------------------------------------------
+    def _load(self) -> None:
+        self._load_sources()
+        self._load_metrics()
+        self._load_features()
+        self._load_observations()
+        self._build_index()
+
+    def _load_sources(self) -> None:
+        path = self.seed_dir / "sources.json"
+        if not path.exists():
+            return
+        for raw in json.loads(path.read_text()):
+            source = Source(**raw)
+            self.sources[source.id] = source
+
+    def _load_metrics(self) -> None:
+        path = self.seed_dir / "metrics.json"
+        if not path.exists():
+            return
+        for raw in json.loads(path.read_text()):
+            metric = Metric(**raw)
+            self.metrics[metric.key] = metric
+
+    def _load_features(self) -> None:
+        for layer, filename in LAYER_FILES.items():
+            path = self.seed_dir / filename
+            if not path.exists():
+                continue
+            collection = json.loads(path.read_text())
+            for raw in collection.get("features", []):
+                props = dict(raw.get("properties") or {})
+                feature = Feature(
+                    id=props["id"],
+                    kind=props["kind"],
+                    layer=layer,
+                    name=props.get("name") or props["id"],
+                    name_hy=props.get("name_hy"),
+                    geometry=raw["geometry"],
+                    source_id=props["source_id"],
+                    properties={
+                        k: v
+                        for k, v in props.items()
+                        if k not in {"id", "kind", "layer", "name", "name_hy", "source_id"}
+                    },
+                )
+                self.features[feature.id] = feature
+                self.by_layer[layer].append(feature)
+
+    def _load_observations(self) -> None:
+        path = self.seed_dir / "observations.csv"
+        if not path.exists():
+            self.observations = pd.DataFrame(
+                columns=["id", "feature_id", "metric", "timestamp", "value", "unit",
+                         "source_id", "status"]
+            )
+            return
+        df = pd.read_csv(path, parse_dates=["timestamp"])
+        # Keep NaN as NaN. A missing measurement must never become a zero.
+        df["value"] = pd.to_numeric(df["value"], errors="coerce")
+        self.observations = df
+
+    def _build_index(self) -> None:
+        geoms: list[BaseGeometry] = []
+        ids: list[str] = []
+        for feature in self.features.values():
+            geom = shape(feature.geometry)
+            if geom.is_empty:
+                continue
+            if not geom.is_valid:
+                geom = geom.buffer(0)
+            self._shapes[feature.id] = geom
+            self._metric_shapes[feature.id] = to_metric(geom)
+            geoms.append(geom)
+            ids.append(feature.id)
+        self._tree = STRtree(geoms) if geoms else None
+        self._tree_ids = ids
+
+    # -- accessors --------------------------------------------------------
+    def geometry(self, feature_id: str) -> BaseGeometry | None:
+        return self._shapes.get(feature_id)
+
+    def metric_geometry(self, feature_id: str) -> BaseGeometry | None:
+        return self._metric_shapes.get(feature_id)
+
+    def source(self, source_id: str) -> Source | None:
+        return self.sources.get(source_id)
+
+    def feature(self, feature_id: str) -> Feature | None:
+        return self.features.get(feature_id)
+
+    def layer_features(self, layers: Iterable[str] | None = None) -> list[Feature]:
+        if layers is None:
+            return list(self.features.values())
+        wanted = set(layers)
+        return [f for f in self.features.values() if f.layer in wanted]
+
+    def candidate_ids(self, geom: BaseGeometry) -> list[str]:
+        """Bounding-box prefilter via the R-tree. Callers do the exact test."""
+        if self._tree is None:
+            return []
+        return [self._tree_ids[i] for i in self._tree.query(geom)]
+
+    def observations_for(
+        self,
+        feature_ids: Iterable[str] | None = None,
+        metric: str | None = None,
+    ) -> pd.DataFrame:
+        df = self.observations
+        if df.empty:
+            return df
+        if feature_ids is not None:
+            df = df[df["feature_id"].isin(list(feature_ids))]
+        if metric is not None:
+            df = df[df["metric"] == metric]
+        return df
+
+    def stats(self) -> dict[str, Any]:
+        return {
+            "features": len(self.features),
+            "by_layer": {k: len(v) for k, v in self.by_layer.items()},
+            "observations": int(len(self.observations)),
+            "sources": len(self.sources),
+            "metrics": sorted(self.metrics),
+            "time_range": self.observation_time_range(),
+        }
+
+    def observation_time_range(self) -> dict[str, str | None]:
+        if self.observations.empty:
+            return {"start": None, "end": None}
+        ts = self.observations["timestamp"]
+        return {
+            "start": ts.min().date().isoformat(),
+            "end": ts.max().date().isoformat(),
+        }
+
+
+@lru_cache(maxsize=1)
+def get_store() -> DataStore:
+    return DataStore(get_settings().seed_dir)

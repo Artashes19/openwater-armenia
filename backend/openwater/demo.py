@@ -1,0 +1,79 @@
+"""The fixed demo question set, with the characteristics each answer must have.
+
+Used by the UI (as clickable prompts) and by tests/test_demo_questions.py.
+"""
+from __future__ import annotations
+
+from typing import Any
+
+# A polygon over the Ararat valley / Yerevan area — dense in rivers, reservoirs
+# and derived stations, so it exercises every tool. Used as the default demo
+# selection so the fixed questions are reproducible.
+DEMO_REGION: dict[str, Any] = {
+    "type": "Polygon",
+    "coordinates": [[
+        [43.90, 39.95],
+        [45.10, 39.95],
+        [45.10, 40.55],
+        [43.90, 40.55],
+        [43.90, 39.95],
+    ]],
+}
+
+DEMO_QUESTIONS: list[dict[str, Any]] = [
+    {
+        "id": "q1-inventory",
+        "question": "What rivers, lakes, reservoirs and stations are inside this selected area?",
+        "expects": {
+            "min_tool_calls": 1,
+            "tools": ["features_in_region"],
+            "must_mention": ["river"],
+            "must_produce_map_action": True,
+        },
+    },
+    {
+        "id": "q2-proximity",
+        "question": "Highlight reservoirs in this area that are within 10 km of a monitoring station.",
+        "expects": {
+            "min_tool_calls": 1,
+            "tools": ["nearby_features"],
+            "must_produce_map_action": True,
+            "must_caveat_proximity": True,
+        },
+    },
+    {
+        "id": "q3-trend",
+        "question": "Which stations here declined in the latest period compared with the previous period?",
+        "expects": {
+            "min_tool_calls": 2,
+            "tools": ["features_in_region", "compare_periods"],
+            "must_label_simulated": True,
+            "must_produce_map_action": True,
+        },
+    },
+    {
+        "id": "q4-multistep",
+        "question": (
+            "Inside this polygon, find stations on or near rivers, compare the latest "
+            "period with the previous one, highlight the largest declines, and explain "
+            "what data is missing."
+        ),
+        "expects": {
+            "min_tool_calls": 3,
+            "tools": ["features_in_region", "compare_periods"],
+            "must_label_simulated": True,
+            "must_produce_map_action": True,
+            "must_state_limitations": True,
+        },
+    },
+    {
+        "id": "q5-epistemics",
+        "question": "What can and cannot be concluded about this region from the available data?",
+        "expects": {
+            "min_tool_calls": 1,
+            "tools": ["list_available_data"],
+            "must_state_limitations": True,
+            "must_label_simulated": True,
+        },
+    },
+]

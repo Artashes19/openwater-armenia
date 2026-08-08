@@ -1,0 +1,417 @@
+"""Tool schemas exposed to the agent, and the dispatcher that runs them.
+
+Two grounding rules are enforced here rather than trusted to the model:
+
+  * the model never supplies geometry — it names the current region or an
+    existing feature id, and the dispatcher resolves that to real geometry;
+  * the model never performs a spatial or statistical calculation itself — it
+    only chooses which deterministic function to run.
+"""
+from __future__ import annotations
+
+from typing import Any, Callable
+
+from shapely.geometry import mapping
+
+from ..context import ResolvedRegion
+from ..datastore import DataStore
+from . import spatial, timeseries
+
+LAYER_ENUM = ["admin", "rivers", "lakes", "reservoirs", "stations"]
+
+_REGION_DESC = (
+    "Which area to analyse. Use 'current' for the region the user has selected "
+    "on the map (this is almost always what you want). Otherwise pass the id of "
+    "an existing feature, such as an administrative area or a lake."
+)
+
+
+def tool_specs(store: DataStore) -> list[dict[str, Any]]:
+    """OpenAI-style function definitions. Metric enum comes from real data."""
+    metric_keys = sorted(store.metrics) or ["discharge_m3s"]
+
+    return [
+        {
+            "type": "function",
+            "function": {
+                "name": "list_available_data",
+                "description": (
+                    "Inventory of what exists: layers and their feature counts, "
+                    "metrics, the observation time range, and the provenance status "
+                    "of every source. Call this first when the user asks what can or "
+                    "cannot be concluded, or when you are unsure whether data exists."
+                ),
+                "parameters": {"type": "object", "properties": {}, "required": []},
+            },
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "features_in_region",
+                "description": (
+                    "List features whose geometry intersects a region. Returns for "
+                    "each feature its id, name, layer and source id, plus the length "
+                    "or area that falls inside the region."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "region": {"type": "string", "description": _REGION_DESC, "default": "current"},
+                        "layers": {
+                            "type": "array",
+                            "items": {"type": "string", "enum": LAYER_ENUM},
+                            "description": (
+                                "Layers to include. Defaults to the layers currently "
+                                "visible on the map. Only widen this if the question "
+                                "requires it, and say so in your answer."
+                            ),
+                        },
+                        "limit": {"type": "integer", "default": 200},
+                    },
+                    "required": [],
+                },
+            },
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "nearby_features",
+                "description": (
+                    "Find features of one layer within a straight-line distance of "
+                    "features of another layer (or of specific features). Use this "
+                    "for questions like 'reservoirs within 10 km of a station'."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "target_layers": {
+                            "type": "array",
+                            "items": {"type": "string", "enum": LAYER_ENUM},
+                            "description": "The layer(s) you want returned, e.g. ['reservoirs'].",
+                        },
+                        "radius_m": {"type": "number", "description": "Search radius in metres."},
+                        "near_layers": {
+                            "type": "array",
+                            "items": {"type": "string", "enum": LAYER_ENUM},
+                            "description": "Reference layer(s) to measure from, e.g. ['stations'].",
+                        },
+                        "near_feature_ids": {
+                            "type": "array",
+                            "items": {"type": "string"},
+                            "description": "Specific reference feature ids, instead of near_layers.",
+                        },
+                        "region": {"type": "string", "description": _REGION_DESC, "default": "current"},
+                        "limit": {"type": "integer", "default": 200},
+                    },
+                    "required": ["target_layers", "radius_m"],
+                },
+            },
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "feature_details",
+                "description": (
+                    "Full attributes, size, centroid, available metrics and source "
+                    "metadata for specific features."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "feature_ids": {"type": "array", "items": {"type": "string"}},
+                    },
+                    "required": ["feature_ids"],
+                },
+            },
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "aggregate_timeseries",
+                "description": (
+                    "Mean/min/max and linear trend of one metric per feature over a "
+                    "time window. Features with no data are reported as unavailable, "
+                    "never as zero."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "feature_ids": {"type": "array", "items": {"type": "string"}},
+                        "metric": {"type": "string", "enum": metric_keys},
+                        "start": {"type": "string", "description": "ISO date, inclusive. Optional."},
+                        "end": {"type": "string", "description": "ISO date, inclusive. Optional."},
+                    },
+                    "required": ["feature_ids", "metric"],
+                },
+            },
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "compare_periods",
+                "description": (
+                    "Compare a recent window against the window immediately before "
+                    "it, per feature, and classify each as decline, increase, stable "
+                    "or not comparable. Results are sorted with the largest declines "
+                    "first. Use this for 'which stations declined recently'."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "feature_ids": {"type": "array", "items": {"type": "string"}},
+                        "metric": {"type": "string", "enum": metric_keys},
+                        "period_days": {
+                            "type": "integer",
+                            "default": 30,
+                            "description": "Length of each window. Windows run backwards from the latest observation.",
+                        },
+                    },
+                    "required": ["feature_ids", "metric"],
+                },
+            },
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "compare_regions",
+                "description": "Compare one metric between two regions over the same time window.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "region_a": {"type": "string", "description": _REGION_DESC},
+                        "region_b": {"type": "string", "description": _REGION_DESC},
+                        "metric": {"type": "string", "enum": metric_keys},
+                        "layers": {
+                            "type": "array",
+                            "items": {"type": "string", "enum": LAYER_ENUM},
+                            "description": "Which features carry the metric. Usually ['stations'].",
+                        },
+                        "start": {"type": "string"},
+                        "end": {"type": "string"},
+                    },
+                    "required": ["region_a", "region_b", "metric"],
+                },
+            },
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "submit_answer",
+                "description": (
+                    "Deliver the final response. Call this exactly once, as your last "
+                    "action, after you have gathered evidence with the other tools. "
+                    "Do not call it before you have any evidence."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "answer": {
+                            "type": "string",
+                            "description": (
+                                "Concise answer in plain prose. State numbers with units. "
+                                "Label simulated values as simulated."
+                            ),
+                        },
+                        "evidence": {
+                            "type": "array",
+                            "description": "Specific findings that support the answer.",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "statement": {"type": "string"},
+                                    "feature_ids": {"type": "array", "items": {"type": "string"}},
+                                    "source_ids": {"type": "array", "items": {"type": "string"}},
+                                },
+                                "required": ["statement", "source_ids"],
+                            },
+                        },
+                        "limitations": {
+                            "type": "array",
+                            "items": {"type": "string"},
+                            "description": (
+                                "What is missing, uncertain or cannot be concluded. "
+                                "Required — if you believe there are none, say why."
+                            ),
+                        },
+                        "map_actions": {
+                            "type": "array",
+                            "description": "How the map should change to show this result.",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "action": {
+                                        "type": "string",
+                                        "enum": [
+                                            "highlight_features",
+                                            "fit_bounds",
+                                            "set_layer_visibility",
+                                            "add_result_layer",
+                                            "open_feature",
+                                            "open_chart",
+                                        ],
+                                    },
+                                    "feature_ids": {"type": "array", "items": {"type": "string"}},
+                                    "layer": {"type": "string", "enum": LAYER_ENUM},
+                                    "visible": {"type": "boolean"},
+                                    "name": {"type": "string", "description": "Label for a result layer."},
+                                    "metric": {"type": "string", "enum": metric_keys},
+                                    "label": {"type": "string", "description": "Short caption shown in the UI."},
+                                },
+                                "required": ["action"],
+                            },
+                        },
+                    },
+                    "required": ["answer", "limitations"],
+                },
+            },
+        },
+    ]
+
+
+def list_available_data(store: DataStore) -> dict[str, Any]:
+    return {
+        "operation": "list_available_data",
+        "layers": {
+            layer: {
+                "feature_count": len(features),
+                "example_names": [f.name for f in features[:5]],
+            }
+            for layer, features in store.by_layer.items()
+        },
+        "metrics": [m.model_dump(mode="json") for m in store.metrics.values()],
+        "observation_time_range": store.observation_time_range(),
+        "observation_count": int(len(store.observations)),
+        "features_with_observations": int(store.observations["feature_id"].nunique())
+        if not store.observations.empty
+        else 0,
+        "sources": [s.model_dump(mode="json") for s in store.sources.values()],
+        "notes": [
+            "Station positions are derived, not an official gauge network.",
+            "All observation values are simulated and must be labelled as such.",
+            "No water quality, abstraction, permit or industrial data exists in this dataset.",
+        ],
+    }
+
+
+def _resolve_region_arg(
+    value: str | None,
+    store: DataStore,
+    current: ResolvedRegion,
+) -> tuple[dict[str, Any], str]:
+    """Turn a region argument into real geometry. Never trusts model geometry."""
+    if not value or value == "current":
+        return current.geometry, current.label
+    geom = store.geometry(value)
+    if geom is None:
+        # Unknown id: fall back to the current region rather than inventing one.
+        return current.geometry, f"{current.label} (unknown feature id '{value}' ignored)"
+    feature = store.feature(value)
+    return mapping(geom), feature.name if feature else value
+
+
+def dispatch(
+    name: str,
+    arguments: dict[str, Any],
+    store: DataStore,
+    region: ResolvedRegion,
+    visible_layers: list[str],
+) -> dict[str, Any]:
+    """Run one tool call and return a JSON-serialisable result."""
+    default_layers = visible_layers or LAYER_ENUM
+
+    if name == "list_available_data":
+        return list_available_data(store)
+
+    if name == "features_in_region":
+        geometry, label = _resolve_region_arg(arguments.get("region"), store, region)
+        result = spatial.features_in_region(
+            store,
+            geometry,
+            layers=arguments.get("layers") or default_layers,
+            limit=int(arguments.get("limit", 200)),
+        )
+        result["region_label"] = label
+        return result
+
+    if name == "nearby_features":
+        geometry, label = _resolve_region_arg(arguments.get("region"), store, region)
+        result = spatial.nearby_features(
+            store,
+            target_layers=arguments.get("target_layers") or ["reservoirs"],
+            radius_m=float(arguments.get("radius_m", 10000)),
+            near_feature_ids=arguments.get("near_feature_ids"),
+            near_layers=arguments.get("near_layers") or ["stations"],
+            region=geometry,
+            limit=int(arguments.get("limit", 200)),
+        )
+        result["region_label"] = label
+        return result
+
+    if name == "feature_details":
+        return spatial.feature_details(store, arguments.get("feature_ids") or [])
+
+    if name == "aggregate_timeseries":
+        return timeseries.aggregate_timeseries(
+            store,
+            feature_ids=arguments.get("feature_ids") or [],
+            metric=arguments.get("metric", "discharge_m3s"),
+            start=arguments.get("start"),
+            end=arguments.get("end"),
+        )
+
+    if name == "compare_periods":
+        return timeseries.compare_periods(
+            store,
+            feature_ids=arguments.get("feature_ids") or [],
+            metric=arguments.get("metric", "discharge_m3s"),
+            period_days=int(arguments.get("period_days", 30)),
+        )
+
+    if name == "compare_regions":
+        geom_a, label_a = _resolve_region_arg(arguments.get("region_a"), store, region)
+        geom_b, label_b = _resolve_region_arg(arguments.get("region_b"), store, region)
+        return timeseries.compare_regions(
+            store,
+            region_a=geom_a,
+            region_b=geom_b,
+            metric=arguments.get("metric", "discharge_m3s"),
+            layers=arguments.get("layers") or ["stations"],
+            start=arguments.get("start"),
+            end=arguments.get("end"),
+            label_a=label_a,
+            label_b=label_b,
+        )
+
+    return {"error": f"Unknown tool '{name}'."}
+
+
+# Short human-readable trace lines. No chain-of-thought is ever exposed.
+TRACE_FORMATTERS: dict[str, Callable[[dict[str, Any], dict[str, Any]], str]] = {
+    "list_available_data": lambda a, r: "Checked the data inventory",
+    "features_in_region": lambda a, r: f"Queried {r.get('count', 0)} features in {r.get('region_label', 'the region')}",
+    "nearby_features": lambda a, r: (
+        f"Tested {r.get('reference_count', 0)} reference features for proximity within "
+        f"{int(r.get('radius_m', 0)) // 1000} km, found {r.get('count', 0)}"
+    ),
+    "feature_details": lambda a, r: f"Read details for {r.get('count', 0)} features",
+    "aggregate_timeseries": lambda a, r: (
+        f"Aggregated {a.get('metric', 'a metric')} for {r.get('count', 0)} features "
+        f"({r.get('features_without_data', 0)} without data)"
+    ),
+    "compare_periods": lambda a, r: (
+        f"Compared two {a.get('period_days', 30)}-day periods of {r.get('metric', 'a metric')} "
+        f"across {r.get('count', 0)} features: {r.get('n_declines', 0)} declines, "
+        f"{r.get('n_increases', 0)} increases, {r.get('n_not_comparable', 0)} not comparable"
+    ),
+    "compare_regions": lambda a, r: f"Compared {a.get('metric', 'a metric')} between two regions",
+}
+
+
+def format_trace(name: str, arguments: dict[str, Any], result: dict[str, Any]) -> str:
+    formatter = TRACE_FORMATTERS.get(name)
+    if formatter is None:
+        return f"Ran {name}"
+    try:
+        return formatter(arguments, result)
+    except Exception:  # noqa: BLE001 - a trace line must never break a response
+        return f"Ran {name}"

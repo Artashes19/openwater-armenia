@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>OpenWater Armenia</title>
+  </head>
+  <body>
+    <div id="app">
+      <header id="topbar">
+        <h1>OpenWater Armenia</h1>
+        <span id="dataset-summary" class="muted">loading…</span>
+      </header>
+
+      <aside id="sidebar-left">
+        <section class="panel">
+          <h2>Layers</h2>
+          <div id="layer-controls"></div>
+          <label class="checkbox basemap-toggle">
+            <input type="checkbox" id="basemap-toggle" />
+            <span>Street basemap <em class="muted">(needs internet)</em></span>
+          </label>
+        </section>
+
+        <section class="panel">
+          <h2>Select a region</h2>
+          <div id="draw-controls" class="button-row">
+            <button data-draw="polygon">Polygon</button>
+            <button data-draw="rectangle">Rectangle</button>
+            <button data-draw="circle">Circle</button>
+          </div>
+          <div class="button-row">
+            <button data-draw="viewport" class="secondary">Use current view</button>
+            <button data-draw="clear" class="secondary">Clear</button>
+          </div>
+          <p id="draw-hint" class="hint"></p>
+          <div id="region-status" class="region-status"></div>
+        </section>
+
+        <section class="panel" id="selection-panel">
+          <h2>Selected feature</h2>
+          <div id="feature-details" class="muted">Click a feature on the map.</div>
+        </section>
+      </aside>
+
+      <main id="map"></main>
+
+      <aside id="sidebar-right">
+        <section class="panel">
+          <h2>Ask the map</h2>
+          <textarea id="question" rows="3" placeholder="e.g. What rivers and stations are inside this area?"></textarea>
+          <div class="button-row">
+            <button id="ask-button">Ask</button>
+          </div>
+          <details id="demo-questions-wrapper">
+            <summary>Demo questions</summary>
+            <div id="demo-questions"></div>
+          </details>
+        </section>
+
+        <section class="panel" id="answer-panel"></section>
+      </aside>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

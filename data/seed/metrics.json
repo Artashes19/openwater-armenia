@@ -1,0 +1,16 @@
+[
+  {
+    "key": "discharge_m3s",
+    "label": "River discharge",
+    "unit": "m3/s",
+    "description": "Volumetric flow rate at the observation point. Simulated.",
+    "higher_is_better": null
+  },
+  {
+    "key": "water_level_m",
+    "label": "Water level (stage)",
+    "unit": "m",
+    "description": "Water surface height above the local gauge datum. Simulated.",
+    "higher_is_better": null
+  }
+]

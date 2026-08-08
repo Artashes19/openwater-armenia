@@ -1,0 +1,385 @@
+"""Deterministic time-series aggregation, trend and comparison.
+
+Missing measurements stay missing. Nothing here substitutes zero for absent
+data, and every aggregate reports how many observations it was computed from.
+"""
+from __future__ import annotations
+
+from typing import Any, Sequence
+
+import numpy as np
+import pandas as pd
+
+from ..datastore import DataStore
+
+# Below this many points an aggregate is reported but flagged as thin.
+MIN_POINTS_FOR_CONFIDENCE = 5
+
+
+def _parse_date(value: str | None) -> pd.Timestamp | None:
+    if value in (None, ""):
+        return None
+    return pd.Timestamp(value)
+
+
+def _summarise(frame: pd.DataFrame) -> dict[str, Any]:
+    """Aggregate one feature-metric slice. Returns nulls, never zeros."""
+    values = frame["value"].dropna()
+    if values.empty:
+        return {
+            "n_observations": int(len(frame)),
+            "n_values": 0,
+            "mean": None,
+            "min": None,
+            "max": None,
+            "available": False,
+        }
+    return {
+        "n_observations": int(len(frame)),
+        "n_values": int(len(values)),
+        "mean": round(float(values.mean()), 4),
+        "min": round(float(values.min()), 4),
+        "max": round(float(values.max()), 4),
+        "available": True,
+    }
+
+
+def _linear_trend(frame: pd.DataFrame) -> dict[str, Any]:
+    """Ordinary least-squares slope in units per day."""
+    clean = frame.dropna(subset=["value"]).sort_values("timestamp")
+    if len(clean) < 2:
+        return {"slope_per_day": None, "n_values": int(len(clean)), "available": False}
+    days = (clean["timestamp"] - clean["timestamp"].min()).dt.total_seconds() / 86400.0
+    slope, _intercept = np.polyfit(days.to_numpy(), clean["value"].to_numpy(), 1)
+    return {
+        "slope_per_day": round(float(slope), 6),
+        "n_values": int(len(clean)),
+        "available": True,
+    }
+
+
+def _status_summary(frame: pd.DataFrame) -> dict[str, int]:
+    if frame.empty:
+        return {}
+    return {str(k): int(v) for k, v in frame["status"].value_counts().items()}
+
+
+def aggregate_timeseries(
+    store: DataStore,
+    feature_ids: Sequence[str],
+    metric: str,
+    start: str | None = None,
+    end: str | None = None,
+) -> dict[str, Any]:
+    """Per-feature aggregate and linear trend for one metric over one window."""
+    metric_info = store.metrics.get(metric)
+    unit = metric_info.unit if metric_info else ""
+
+    df = store.observations_for(feature_ids, metric)
+    start_ts, end_ts = _parse_date(start), _parse_date(end)
+    if not df.empty:
+        if start_ts is not None:
+            df = df[df["timestamp"] >= start_ts]
+        if end_ts is not None:
+            df = df[df["timestamp"] <= end_ts]
+
+    results: list[dict[str, Any]] = []
+    no_data: list[str] = []
+    source_ids: set[str] = set()
+
+    for feature_id in feature_ids:
+        feature = store.feature(feature_id)
+        if feature is None:
+            continue
+        slice_ = df[df["feature_id"] == feature_id] if not df.empty else df
+        if slice_.empty:
+            no_data.append(feature_id)
+            results.append(
+                {
+                    "feature_id": feature_id,
+                    "feature_name": feature.name,
+                    "source_id": feature.source_id,
+                    "metric": metric,
+                    "unit": unit,
+                    "available": False,
+                    "reason": "No observations for this metric in the selected window.",
+                }
+            )
+            continue
+        source_ids.update(slice_["source_id"].unique().tolist())
+        record = {
+            "feature_id": feature_id,
+            "feature_name": feature.name,
+            "source_id": feature.source_id,
+            "metric": metric,
+            "unit": unit,
+            **_summarise(slice_),
+            "trend": _linear_trend(slice_),
+            "first_observation": slice_["timestamp"].min().date().isoformat(),
+            "last_observation": slice_["timestamp"].max().date().isoformat(),
+            "observation_status_counts": _status_summary(slice_),
+        }
+        results.append(record)
+
+    notes: list[str] = []
+    if no_data:
+        notes.append(
+            f"{len(no_data)} of {len(feature_ids)} features have no {metric} data in this "
+            "window and are reported as not available, not as zero."
+        )
+    thin = [r for r in results if r.get("available") and r.get("n_values", 0) < MIN_POINTS_FOR_CONFIDENCE]
+    if thin:
+        notes.append(
+            f"{len(thin)} features have fewer than {MIN_POINTS_FOR_CONFIDENCE} values; "
+            "their aggregates are weakly supported."
+        )
+    _note_simulated(store, source_ids, notes)
+
+    return {
+        "operation": "aggregate_timeseries",
+        "metric": metric,
+        "unit": unit,
+        "window": {"start": start, "end": end},
+        "count": len(results),
+        "features_with_data": len(results) - len(no_data),
+        "features_without_data": len(no_data),
+        "results": results,
+        "source_ids": sorted(source_ids),
+        "notes": notes,
+    }
+
+
+def compare_periods(
+    store: DataStore,
+    feature_ids: Sequence[str],
+    metric: str,
+    period_days: int = 30,
+    anchor_end: str | None = None,
+    recent_start: str | None = None,
+    recent_end: str | None = None,
+    previous_start: str | None = None,
+    previous_end: str | None = None,
+    stable_threshold_pct: float = 1.0,
+) -> dict[str, Any]:
+    """Compare a recent window against the preceding one, per feature.
+
+    Either give the four explicit bounds, or give ``period_days`` and let the
+    windows be derived backwards from ``anchor_end`` (default: the most recent
+    observation of this metric).
+    """
+    metric_info = store.metrics.get(metric)
+    unit = metric_info.unit if metric_info else ""
+
+    all_metric = store.observations_for(feature_ids, metric)
+    if all_metric.empty:
+        return {
+            "operation": "compare_periods",
+            "metric": metric,
+            "count": 0,
+            "results": [],
+            "source_ids": [],
+            "notes": [f"No {metric} observations exist for the requested features."],
+        }
+
+    windows = _resolve_windows(
+        all_metric, period_days, anchor_end,
+        recent_start, recent_end, previous_start, previous_end,
+    )
+    r_start, r_end, p_start, p_end = windows
+
+    results: list[dict[str, Any]] = []
+    source_ids: set[str] = set()
+    incomparable: list[str] = []
+
+    for feature_id in feature_ids:
+        feature = store.feature(feature_id)
+        if feature is None:
+            continue
+        slice_ = all_metric[all_metric["feature_id"] == feature_id]
+        recent = slice_[(slice_["timestamp"] >= r_start) & (slice_["timestamp"] <= r_end)]
+        previous = slice_[(slice_["timestamp"] >= p_start) & (slice_["timestamp"] <= p_end)]
+        source_ids.update(slice_["source_id"].unique().tolist())
+
+        recent_stats = _summarise(recent)
+        previous_stats = _summarise(previous)
+
+        if recent_stats["available"] and previous_stats["available"]:
+            change = recent_stats["mean"] - previous_stats["mean"]
+            base = abs(previous_stats["mean"])
+            change_pct = round(change / base * 100.0, 3) if base > 0 else None
+            if change_pct is None:
+                direction = "increase" if change > 0 else "decline" if change < 0 else "stable"
+            elif abs(change_pct) < stable_threshold_pct:
+                direction = "stable"
+            else:
+                direction = "increase" if change > 0 else "decline"
+        else:
+            change = None
+            change_pct = None
+            direction = "not_available"
+            incomparable.append(feature_id)
+
+        results.append(
+            {
+                "feature_id": feature_id,
+                "feature_name": feature.name,
+                "source_id": feature.source_id,
+                "metric": metric,
+                "unit": unit,
+                "recent": recent_stats,
+                "previous": previous_stats,
+                "change": round(change, 4) if change is not None else None,
+                "change_pct": change_pct,
+                "direction": direction,
+                "observation_status_counts": _status_summary(slice_),
+            }
+        )
+
+    # Largest declines first, then largest increases, then unavailable.
+    def sort_key(record: dict[str, Any]) -> tuple[int, float]:
+        if record["change_pct"] is None:
+            return (1, 0.0)
+        return (0, record["change_pct"])
+
+    results.sort(key=sort_key)
+
+    declines = [r for r in results if r["direction"] == "decline"]
+    increases = [r for r in results if r["direction"] == "increase"]
+
+    notes: list[str] = []
+    if incomparable:
+        notes.append(
+            f"{len(incomparable)} of {len(results)} features lack data in one or both "
+            "periods and are reported as not comparable, not as no change."
+        )
+    notes.append(
+        f"'Stable' means a change smaller than {stable_threshold_pct}% of the previous mean."
+    )
+    comparable = len(results) - len(incomparable)
+    if comparable > 1 and max(len(declines), len(increases)) == comparable:
+        notes.append(
+            "Every comparable feature moved the same way. Consecutive windows share a "
+            "seasonal signal, so this is likely the seasonal cycle rather than a "
+            "site-specific change. Compare the same window a year earlier to separate them."
+        )
+    _note_simulated(store, source_ids, notes)
+
+    return {
+        "operation": "compare_periods",
+        "metric": metric,
+        "unit": unit,
+        "recent_period": {"start": r_start.date().isoformat(), "end": r_end.date().isoformat()},
+        "previous_period": {"start": p_start.date().isoformat(), "end": p_end.date().isoformat()},
+        "count": len(results),
+        "n_declines": len(declines),
+        "n_increases": len(increases),
+        "n_not_comparable": len(incomparable),
+        "results": results,
+        "source_ids": sorted(source_ids),
+        "notes": notes,
+    }
+
+
+def _resolve_windows(
+    frame: pd.DataFrame,
+    period_days: int,
+    anchor_end: str | None,
+    recent_start: str | None,
+    recent_end: str | None,
+    previous_start: str | None,
+    previous_end: str | None,
+) -> tuple[pd.Timestamp, pd.Timestamp, pd.Timestamp, pd.Timestamp]:
+    explicit = [recent_start, recent_end, previous_start, previous_end]
+    if all(v not in (None, "") for v in explicit):
+        return (
+            _parse_date(recent_start),
+            _parse_date(recent_end),
+            _parse_date(previous_start),
+            _parse_date(previous_end),
+        )
+
+    end = _parse_date(anchor_end) or frame["timestamp"].max()
+    period = pd.Timedelta(days=int(period_days))
+    r_end = end
+    r_start = end - period + pd.Timedelta(days=1)
+    p_end = r_start - pd.Timedelta(days=1)
+    p_start = p_end - period + pd.Timedelta(days=1)
+    return r_start, r_end, p_start, p_end
+
+
+def compare_regions(
+    store: DataStore,
+    region_a: dict[str, Any],
+    region_b: dict[str, Any],
+    metric: str,
+    layers: Sequence[str] | None = None,
+    start: str | None = None,
+    end: str | None = None,
+    label_a: str = "Region A",
+    label_b: str = "Region B",
+) -> dict[str, Any]:
+    """Aggregate one metric across every feature in each of two regions."""
+    from .spatial import features_in_region  # local import avoids a cycle
+
+    layers = list(layers) if layers else ["stations"]
+    sides: list[dict[str, Any]] = []
+    source_ids: set[str] = set()
+
+    for region, label in ((region_a, label_a), (region_b, label_b)):
+        inside = features_in_region(store, region, layers=layers, limit=1000)
+        feature_ids = [f["id"] for f in inside["features"]]
+        agg = aggregate_timeseries(store, feature_ids, metric, start, end)
+        source_ids.update(agg["source_ids"])
+        source_ids.update(inside["source_ids"])
+
+        means = [r["mean"] for r in agg["results"] if r.get("mean") is not None]
+        sides.append(
+            {
+                "label": label,
+                "feature_count": len(feature_ids),
+                "feature_ids": feature_ids,
+                "features_with_data": agg["features_with_data"],
+                "features_without_data": agg["features_without_data"],
+                "mean_of_feature_means": round(float(np.mean(means)), 4) if means else None,
+                "available": bool(means),
+                "per_feature": agg["results"],
+            }
+        )
+
+    a, b = sides
+    if a["available"] and b["available"]:
+        difference = round(a["mean_of_feature_means"] - b["mean_of_feature_means"], 4)
+    else:
+        difference = None
+
+    notes = [
+        "Each side is the unweighted mean of per-feature means; features with no "
+        "data are excluded from the mean rather than counted as zero.",
+    ]
+    if difference is None:
+        notes.append("At least one region has no usable data, so no difference is reported.")
+    _note_simulated(store, source_ids, notes)
+
+    return {
+        "operation": "compare_regions",
+        "metric": metric,
+        "unit": store.metrics[metric].unit if metric in store.metrics else "",
+        "window": {"start": start, "end": end},
+        "regions": sides,
+        "difference_a_minus_b": difference,
+        "source_ids": sorted(source_ids),
+        "notes": notes,
+    }
+
+
+def _note_simulated(store: DataStore, source_ids: set[str], notes: list[str]) -> None:
+    simulated = sorted(
+        sid for sid in source_ids
+        if (src := store.source(sid)) is not None and src.status == "simulated"
+    )
+    if simulated:
+        notes.append(
+            "Values come from simulated sources ("
+            + ", ".join(simulated)
+            + ") and must be labelled as simulated in the answer."
+        )

@@ -1,0 +1,170 @@
+"""Fixtures.
+
+``store`` is a tiny synthetic dataset with hand-placed geometry, so spatial and
+temporal assertions can be exact. ``seed_store`` is the real committed snapshot,
+used where a test needs to prove the shipped data actually works.
+"""
+from __future__ import annotations
+
+import csv
+import json
+from pathlib import Path
+
+import pytest
+
+from openwater.config import get_settings
+from openwater.datastore import DataStore
+
+# Two points 0.1 degrees of longitude apart at latitude 40 are ~8.5 km apart.
+STATION_A = (44.00, 40.00)
+STATION_B = (44.10, 40.00)
+
+
+def _feature_collection(features: list[dict]) -> dict:
+    return {"type": "FeatureCollection", "features": features}
+
+
+@pytest.fixture(scope="session")
+def fixture_seed_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    seed = tmp_path_factory.mktemp("seed")
+
+    (seed / "admin.geojson").write_text(json.dumps(_feature_collection([
+        {
+            "type": "Feature",
+            "geometry": {"type": "Polygon", "coordinates": [[
+                [43.5, 39.5], [45.5, 39.5], [45.5, 41.0], [43.5, 41.0], [43.5, 39.5],
+            ]]},
+            "properties": {"id": "admin:test:region", "kind": "admin",
+                           "name": "Test Marz", "source_id": "src-test-real",
+                           "admin_level": "marz"},
+        },
+    ])))
+
+    # A river crossing the test region horizontally at latitude 40.
+    (seed / "rivers.geojson").write_text(json.dumps(_feature_collection([
+        {
+            "type": "Feature",
+            "geometry": {"type": "LineString", "coordinates": [[43.9, 40.0], [44.3, 40.0]]},
+            "properties": {"id": "river:test", "kind": "river",
+                           "name": "Test River", "source_id": "src-test-real"},
+        },
+    ])))
+
+    (seed / "lakes.geojson").write_text(json.dumps(_feature_collection([
+        {
+            "type": "Feature",
+            "geometry": {"type": "Polygon", "coordinates": [[
+                [44.00, 40.20], [44.05, 40.20], [44.05, 40.25], [44.00, 40.25], [44.00, 40.20],
+            ]]},
+            "properties": {"id": "lake:test", "kind": "lake",
+                           "name": "Test Lake", "source_id": "src-test-real"},
+        },
+    ])))
+
+    # One reservoir near station A, one far from every station.
+    (seed / "reservoirs.geojson").write_text(json.dumps(_feature_collection([
+        {
+            "type": "Feature",
+            "geometry": {"type": "Polygon", "coordinates": [[
+                [44.01, 40.00], [44.02, 40.00], [44.02, 40.01], [44.01, 40.01], [44.01, 40.00],
+            ]]},
+            "properties": {"id": "reservoir:near", "kind": "reservoir",
+                           "name": "Near Reservoir", "source_id": "src-test-real"},
+        },
+        {
+            "type": "Feature",
+            "geometry": {"type": "Polygon", "coordinates": [[
+                [45.00, 40.80], [45.01, 40.80], [45.01, 40.81], [45.00, 40.81], [45.00, 40.80],
+            ]]},
+            "properties": {"id": "reservoir:far", "kind": "reservoir",
+                           "name": "Far Reservoir", "source_id": "src-test-real"},
+        },
+    ])))
+
+    (seed / "stations.geojson").write_text(json.dumps(_feature_collection([
+        {
+            "type": "Feature",
+            "geometry": {"type": "Point", "coordinates": list(STATION_A)},
+            "properties": {"id": "station:a", "kind": "station",
+                           "name": "Station A", "source_id": "src-test-derived"},
+        },
+        {
+            "type": "Feature",
+            "geometry": {"type": "Point", "coordinates": list(STATION_B)},
+            "properties": {"id": "station:b", "kind": "station",
+                           "name": "Station B", "source_id": "src-test-derived"},
+        },
+        {
+            "type": "Feature",
+            "geometry": {"type": "Point", "coordinates": [44.05, 40.05]},
+            "properties": {"id": "station:no-data", "kind": "station",
+                           "name": "Station With No Data", "source_id": "src-test-derived"},
+        },
+    ])))
+
+    (seed / "sources.json").write_text(json.dumps([
+        {"id": "src-test-real", "name": "Test real geometry", "organization": "Test",
+         "url": "https://example.invalid/real", "retrieved_at": "2026-01-01",
+         "status": "secondary"},
+        {"id": "src-test-derived", "name": "Test derived positions", "organization": "Test",
+         "url": "https://example.invalid/derived", "retrieved_at": "2026-01-01",
+         "status": "derived"},
+        {"id": "src-test-sim", "name": "Test simulated values", "organization": "Test",
+         "url": "https://example.invalid/sim", "retrieved_at": "2026-01-01",
+         "status": "simulated"},
+    ]))
+
+    (seed / "metrics.json").write_text(json.dumps([
+        {"key": "discharge_m3s", "label": "Discharge", "unit": "m3/s",
+         "description": "Test metric."},
+    ]))
+
+    # Station A: recent mean 5, previous mean 10 -> a clean -50% decline.
+    # Station B: recent mean 10, previous mean 10 -> stable.
+    # Station B also carries one explicitly missing value, which must not be
+    # read as a zero. Station "no-data" has no rows at all.
+    rows = []
+    def add(feature_id: str, day: str, value: str) -> None:
+        rows.append({
+            "id": f"obs:{feature_id}:{day}", "feature_id": feature_id,
+            "metric": "discharge_m3s", "timestamp": day, "value": value,
+            "unit": "m3/s", "source_id": "src-test-sim", "status": "simulated",
+        })
+
+    for day in ("2025-01-05", "2025-01-15", "2025-01-25"):
+        add("station:a", day, "10")
+        add("station:b", day, "10")
+    for day in ("2025-02-05", "2025-02-15", "2025-02-25"):
+        add("station:a", day, "5")
+        add("station:b", day, "10")
+    add("station:b", "2025-02-27", "")  # explicitly missing
+
+    with (seed / "observations.csv").open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=["id", "feature_id", "metric", "timestamp",
+                                                    "value", "unit", "source_id", "status"])
+        writer.writeheader()
+        writer.writerows(rows)
+
+    return seed
+
+
+@pytest.fixture(scope="session")
+def store(fixture_seed_dir: Path) -> DataStore:
+    return DataStore(fixture_seed_dir)
+
+
+@pytest.fixture(scope="session")
+def seed_store() -> DataStore:
+    """The real committed snapshot under data/seed."""
+    return DataStore(get_settings().seed_dir)
+
+
+@pytest.fixture
+def region_covering_stations() -> dict:
+    """A box around station A and B but excluding the far reservoir."""
+    return {
+        "type": "Polygon",
+        "coordinates": [[
+            [43.95, 39.95], [44.15, 39.95], [44.15, 40.10], [43.95, 40.10], [43.95, 39.95],
+        ]],
+    }

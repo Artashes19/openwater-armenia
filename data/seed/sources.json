@@ -1,0 +1,62 @@
+[
+  {
+    "id": "src-geoboundaries-adm0",
+    "name": "geoBoundaries ARM ADM0 (national boundary)",
+    "organization": "geoBoundaries / William & Mary geoLab",
+    "url": "https://www.geoboundaries.org/api/current/gbOpen/ARM/ADM0/",
+    "retrieved_at": "2026-08-08",
+    "status": "secondary",
+    "license": "CC BY 4.0",
+    "notes": "Open release of the Armenian national boundary."
+  },
+  {
+    "id": "src-geoboundaries-adm1",
+    "name": "geoBoundaries ARM ADM1 (marz boundaries)",
+    "organization": "geoBoundaries / William & Mary geoLab",
+    "url": "https://www.geoboundaries.org/api/current/gbOpen/ARM/ADM1/",
+    "retrieved_at": "2026-08-08",
+    "status": "secondary",
+    "license": "CC BY 4.0",
+    "notes": "Provincial (marz) boundaries, including Yerevan."
+  },
+  {
+    "id": "src-osm-rivers",
+    "name": "OpenStreetMap named rivers in Armenia",
+    "organization": "OpenStreetMap contributors",
+    "url": "https://overpass-api.de/api/interpreter",
+    "retrieved_at": "2026-08-08",
+    "status": "secondary",
+    "license": "ODbL 1.0",
+    "notes": "Overpass query waterway=river with a name, inside the Armenian national area. Segments merged by name; geometry simplified to about 30 m for the demo snapshot."
+  },
+  {
+    "id": "src-osm-waterbodies",
+    "name": "OpenStreetMap lakes and reservoirs in Armenia",
+    "organization": "OpenStreetMap contributors",
+    "url": "https://overpass-api.de/api/interpreter",
+    "retrieved_at": "2026-08-08",
+    "status": "secondary",
+    "license": "ODbL 1.0",
+    "notes": "Overpass query natural=water with water in {lake, reservoir, pond} or landuse=reservoir, with a name."
+  },
+  {
+    "id": "src-derived-stations",
+    "name": "Derived river observation points",
+    "organization": "OpenWater Armenia (this project)",
+    "url": "https://github.com/openwater-armenia/hackathon-mvp#derived-stations",
+    "retrieved_at": "2026-08-08",
+    "status": "derived",
+    "license": "ODbL 1.0 (inherits OpenStreetMap geometry)",
+    "notes": "NOT an official gauge network. Positions are computed by snapping real OSM cities and towns onto the nearest real named river within 6000 m. Armenia's water monitoring network is operated by the Hydrometeorology and Monitoring Center SNCO under the Ministry of Environment, and is not published as open geodata; these points stand in for it so the spatial workflow can be shown."
+  },
+  {
+    "id": "src-simulated-observations",
+    "name": "Simulated discharge and water level series",
+    "organization": "OpenWater Armenia (this project)",
+    "url": "https://github.com/openwater-armenia/hackathon-mvp#simulated-observations",
+    "retrieved_at": "2026-08-08",
+    "status": "simulated",
+    "license": "CC0 1.0",
+    "notes": "Entirely synthetic. Generated with a fixed seed from a seasonal snowmelt model plus noise and a per-station trend. Reproduces the shape of an Armenian river regime but carries NO information about real conditions. Never cite these values as measurements."
+  }
+]
