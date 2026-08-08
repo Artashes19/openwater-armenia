@@ -19,6 +19,7 @@ enforced in code, surfaced in the UI, and repeated in the agent's prompt.
 
 | Part of the dataset | Status | Where it comes from |
 |---|---|---|
+| Lake Sevan level, releases, tunnel inflow; reservoir fill | **Official** | State Water Cadastre, Ministry of Environment |
 | Administrative boundaries (country, 11 marzes) | **Secondary** | geoBoundaries (CC BY 4.0) |
 | 121 named rivers | **Secondary** | OpenStreetMap via Overpass (ODbL) |
 | 53 lakes and ponds, 38 reservoirs | **Secondary** | OpenStreetMap via Overpass (ODbL) |
@@ -30,6 +31,17 @@ enforced in code, surfaced in the UI, and repeated in the agent's prompt.
 **All geometry is real.** Lengths, areas, distances, catchment sizes and "what
 is inside this region" are real facts about real geography.
 
+**Some values are official measurements.** Armenia's [State Water
+Cadastre](http://swcadastre.env.am/Sevan.aspx) publishes Lake Sevan's level,
+its releases, Arpa-Sevan tunnel inflow and annual reservoir fill. These are
+authoritative and the agent may call them *measured*.
+
+It also publishes the level required by the **Law on Lake Sevan** for each year,
+which makes the compliance gap a stateable fact rather than an interpretation.
+At the end of 2025 the lake stood at **1900.22 m** against a required
+**1901.29 m** — **1.07 m short**. The agent reports the gap and explicitly
+declines to attribute a cause.
+
 **Observation values are modelled, not gauged.** ERA5-Land and GloFAS are
 physical models constrained by observations. They are legitimate evidence about
 real conditions, and the agent reports them as real — but it says *modelled* or
@@ -37,14 +49,28 @@ real conditions, and the agent reports them as real — but it says *modelled* o
 that matter in mountain terrain.
 
 **Observation-point positions are derived, not an official network.** Armenia's
-water monitoring is run by the Hydrometeorology and Monitoring Center SNCO under
-the Ministry of Environment and is not published as open geodata; its portal
-(`emi.am`) and the national open-data portal (`data.gov.am`) do not resolve.
-OpenStreetMap's Armenian `monitoring_station` nodes turned out to be seismic,
-weather and air-quality sites — none are water gauges. So these points stand in
-for a gauge network. **No genuinely *official* Armenian measurement source was
-found**; if you have access to one, dropping it in is a data change, not a code
-change.
+river gauge network is run by the Hydrometeorology and Monitoring Center SNCO
+and is not published as open geodata; its portal (`emi.am`) and the national
+open-data portal (`data.gov.am`) do not resolve, and Armstat's PxWeb API returns
+500. OpenStreetMap's Armenian `monitoring_station` nodes turned out to be
+seismic, weather and air-quality sites — none are water gauges. So these points
+stand in for a gauge network.
+
+### Adding an official source
+
+`scripts/fetch_cadastre.py` is the worked example. The pattern:
+
+1. Fetch the page and keep a dated raw snapshot under `$OPENWATER_DATA_ROOT/raw`.
+2. Parse its tables into rows and write `data/seed/observations_<source>.csv`.
+   The datastore globs `observations*.csv`, so a new source is a new file — it
+   cannot corrupt data that already loaded.
+3. Register the source and the metrics it introduces, from the same script.
+
+**The agent never reads the source document.** It reads rows carrying a
+`source_id` and a `status`. That is what keeps every number traceable, and it is
+why a retrieval layer over PDFs would be the wrong shape here: it would let the
+model paraphrase a document into a confident sentence with no record behind it.
+Extract into rows; don't retrieve.
 
 ### Discharge: what is and is not here
 
@@ -105,7 +131,7 @@ The demo snapshots in `data/seed/` are committed, so **you can skip this** —
 it is only needed to refresh from upstream.
 
 ```bash
-python scripts/fetch_raw_data.py && python scripts/build_seed_data.py && python scripts/fetch_observations.py
+python scripts/fetch_raw_data.py && python scripts/build_seed_data.py && python scripts/fetch_observations.py && python scripts/fetch_cadastre.py
 ```
 
 The three stages are separate on purpose: `fetch_raw_data` downloads upstream

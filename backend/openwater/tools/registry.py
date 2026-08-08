@@ -336,12 +336,11 @@ def list_available_data(store: DataStore) -> dict[str, Any]:
         else 0,
         "sources": [s.model_dump(mode="json") for s in store.sources.values()],
         "notes": [
+            "Sources carry a status. 'official' means published by the Armenian "
+            "Ministry of Environment and may be called measured; 'secondary' means "
+            "modelled or crowd-sourced and must be called modelled, never measured.",
             "Observation-point positions are derived, not an official gauge network.",
-            "Observation values are reanalysis output (ERA5-Land, GloFAS) — real, but "
-            "modelled rather than gauged. Say 'modelled', never 'measured'.",
             "Nothing in this dataset is simulated or synthetic.",
-            "No official Armenian measurement source is available; no source here has "
-            "status 'official'.",
             "No water quality, abstraction, permit or industrial data exists in this dataset.",
         ],
     }

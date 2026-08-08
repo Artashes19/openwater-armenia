@@ -12,5 +12,40 @@
     "unit": "m3/s",
     "description": "GloFAS modelled daily flow, attached only to reaches where GloFAS and HydroRIVERS agree. Coverage is deliberately partial and may be absent entirely from a given snapshot — check the observation count before planning around it. Every reach separately carries a long-term average discharge as the feature attribute 'discharge_avg_m3s', which is always available.",
     "higher_is_better": null
+  },
+  {
+    "key": "lake_level_m",
+    "label": "Lake surface level",
+    "unit": "m",
+    "description": "Official surface level above sea level. For Lake Sevan, annual year-end values plus the latest daily reading.",
+    "higher_is_better": null
+  },
+  {
+    "key": "lake_level_required_m",
+    "label": "Level required by the Law on Lake Sevan",
+    "unit": "m",
+    "description": "The level the Law on Lake Sevan sets as the target for that year. A legal requirement, not a measurement — compare it against lake_level_m to state the shortfall or surplus.",
+    "higher_is_better": null
+  },
+  {
+    "key": "release_mcm",
+    "label": "Water released from the lake",
+    "unit": "mln m3",
+    "description": "Official annual volume released from Lake Sevan.",
+    "higher_is_better": null
+  },
+  {
+    "key": "tunnel_inflow_mcm",
+    "label": "Arpa-Sevan tunnel inflow",
+    "unit": "mln m3",
+    "description": "Official annual volume delivered into Lake Sevan by the Arpa-Sevan tunnel.",
+    "higher_is_better": null
+  },
+  {
+    "key": "reservoir_fill_mcm",
+    "label": "Reservoir annual maximum fill",
+    "unit": "mln m3",
+    "description": "Official annual maximum stored volume, per reservoir.",
+    "higher_is_better": null
   }
 ]

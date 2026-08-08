@@ -78,5 +78,15 @@
     "status": "secondary",
     "license": "CC BY 4.0 (Copernicus), Open-Meteo API terms",
     "notes": "Modelled discharge on a 0.05 degree (~5 km) grid. That is coarse for Armenia's small mountain catchments, so this is attached ONLY to reaches where GloFAS agrees within a factor of 3 with HydroRIVERS' independent WaterGAP estimate. Reaches failing that check carry no daily series rather than a doubtful one."
+  },
+  {
+    "id": "src-swcadastre-sevan",
+    "name": "State Water Cadastre of Armenia — Lake Sevan and reservoirs",
+    "organization": "Ministry of Environment of the Republic of Armenia",
+    "url": "http://swcadastre.env.am/Sevan.aspx",
+    "retrieved_at": "2026-08-08",
+    "status": "official",
+    "license": "Public sector information, Republic of Armenia",
+    "notes": "Official published figures: Lake Sevan's actual level, the level required by the Law on Lake Sevan, releases, Arpa-Sevan tunnel inflow, and annual maximum reservoir fill. Extracted from the cadastre's HTML tables into structured rows; the agent reads the rows, never the page. Annual values are stamped 31 December of their year."
   }
 ]

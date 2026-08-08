@@ -52,6 +52,47 @@ def test_feature_without_data_is_unavailable_not_zero(store: DataStore):
     assert any("not available" in note.lower() for note in result["notes"])
 
 
+def test_short_series_returns_its_exact_dated_values(store: DataStore):
+    """Without these, a caller has to infer which value goes with which date —
+    and gets it wrong, misattributing figures to the wrong year."""
+    result = timeseries.aggregate_timeseries(store, ["station:a"], "discharge_m3s")
+    record = result["results"][0]
+
+    assert "points" in record
+    assert [p["timestamp"] for p in record["points"]] == sorted(
+        p["timestamp"] for p in record["points"]
+    )
+    january = [p for p in record["points"] if p["timestamp"].startswith("2025-01")]
+    february = [p for p in record["points"] if p["timestamp"].startswith("2025-02")]
+    assert all(p["value"] == pytest.approx(10.0) for p in january)
+    assert all(p["value"] == pytest.approx(5.0) for p in february)
+    assert any("points" in note for note in result["notes"])
+
+
+def test_missing_values_are_omitted_from_points_not_zeroed(store: DataStore):
+    result = timeseries.aggregate_timeseries(store, ["station:b"], "discharge_m3s")
+    points = result["results"][0]["points"]
+    assert all(p["value"] is not None for p in points)
+    assert all(p["value"] != 0 for p in points)
+    # Four rows exist in February but one is blank, so it must not appear.
+    assert len(points) == 6
+
+
+def test_points_are_omitted_for_long_series(store: DataStore):
+    """Inlining a multi-year daily series would flood the caller's context."""
+    from openwater.tools.timeseries import MAX_POINTS_TO_INLINE
+
+    result = timeseries.aggregate_timeseries(store, ["station:a"], "discharge_m3s")
+    record = result["results"][0]
+    if record["n_values"] > MAX_POINTS_TO_INLINE:
+        assert "points" not in record
+
+
+def test_points_carry_their_provenance(store: DataStore):
+    result = timeseries.aggregate_timeseries(store, ["station:a"], "discharge_m3s")
+    assert all(p["status"] for p in result["results"][0]["points"])
+
+
 def test_trend_slope_is_negative_for_a_falling_series(store: DataStore):
     result = timeseries.aggregate_timeseries(store, ["station:a"], "discharge_m3s")
     trend = result["results"][0]["trend"]

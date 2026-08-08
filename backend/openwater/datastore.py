@@ -125,15 +125,23 @@ class DataStore:
                 self.by_layer[layer].append(feature)
 
     def _load_observations(self) -> None:
-        path = self.seed_dir / "observations.csv"
+        """Load every observations*.csv and concatenate.
+
+        One file per upstream source, so adding a source is a new file rather
+        than an edit to a shared one, and a failed fetch cannot corrupt data
+        that already loaded.
+        """
         columns = ["feature_id", "metric", "timestamp", "value", "unit", "source_id", "status"]
-        if not path.exists():
-            self.observations = pd.DataFrame(columns=columns)
-            return
-        df = pd.read_csv(path, parse_dates=["timestamp"])
-        # Keep NaN as NaN. A missing measurement must never become a zero.
-        df["value"] = pd.to_numeric(df["value"], errors="coerce")
-        self.observations = df
+        frames = []
+        for path in sorted(self.seed_dir.glob("observations*.csv")):
+            frame = pd.read_csv(path, parse_dates=["timestamp"])
+            # Keep NaN as NaN. A missing measurement must never become a zero.
+            frame["value"] = pd.to_numeric(frame["value"], errors="coerce")
+            frames.append(frame[columns])
+
+        self.observations = (
+            pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(columns=columns)
+        )
 
     def _build_index(self) -> None:
         geoms: list[BaseGeometry] = []

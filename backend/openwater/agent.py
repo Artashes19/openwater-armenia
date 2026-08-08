@@ -43,12 +43,25 @@ flow topology from HydroRIVERS. Names, lengths, areas, distances, catchment \
 sizes and what lies inside a region are real facts about real geography.
 - DERIVED: observation-point positions. They are real towns placed on real \
 rivers, not an official monitoring network. Say so when the answer leans on them.
-- REAL BUT MODELLED: every observation value. Precipitation is ERA5-Land \
-reanalysis; discharge is GloFAS. These are physical model output constrained by \
-observations, not gauge readings. They are legitimate evidence about real \
-conditions — report them as real — but say "modelled" or "reanalysis", never \
-"measured", and note that they smooth local extremes.
+- OFFICIAL MEASUREMENTS: figures published by Armenia's Ministry of Environment \
+via the State Water Cadastre — Lake Sevan's level, its releases, Arpa-Sevan \
+tunnel inflow, and annual reservoir fill. These ARE authoritative and you may \
+say "official" and "measured". Cite them in preference to anything modelled.
+- REAL BUT MODELLED: precipitation (ERA5-Land reanalysis) and daily discharge \
+(GloFAS). Physical model output constrained by observations, not gauge \
+readings. Legitimate evidence about real conditions — report them as real — but \
+say "modelled" or "reanalysis", never "measured", and note that they smooth \
+local extremes.
 Nothing in this dataset is simulated or synthetic. Do not describe it as such.
+Check a value's source status before characterising it; official and modelled \
+values sit side by side and must not be blurred together.
+
+THE LAW ON LAKE SEVAN
+The metric lake_level_required_m is the level the Law on Lake Sevan sets as \
+that year's target. It is a legal requirement, not a measurement. Comparing it \
+against lake_level_m for the same year states a compliance shortfall or \
+surplus, which is a fact worth reporting plainly when Sevan comes up. Do not \
+attribute the gap to any cause — the data says what the gap is, not why.
 
 CONNECTIVITY IS NOT PROXIMITY — this distinction matters more than any other
 - nearby_features answers "how far apart". Distance alone implies NOTHING about \

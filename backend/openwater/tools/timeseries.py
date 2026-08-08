@@ -15,6 +15,16 @@ from ..datastore import DataStore
 # Below this many points an aggregate is reported but flagged as thin.
 MIN_POINTS_FOR_CONFIDENCE = 5
 
+# At or below this many points, return the actual dated values alongside the
+# aggregate. Without them the caller has to infer which value belongs to which
+# date, and gets it wrong — misattributing official figures to the wrong year.
+MAX_POINTS_TO_INLINE = 20
+
+# A series whose gaps vary by more than this factor is mixing cadences (for
+# example annual year-end figures with a daily spot reading), which makes a
+# plain mean misleading.
+IRREGULAR_CADENCE_FACTOR = 10.0
+
 
 def _parse_date(value: str | None) -> pd.Timestamp | None:
     if value in (None, ""):
@@ -62,6 +72,39 @@ def _status_summary(frame: pd.DataFrame) -> dict[str, int]:
     if frame.empty:
         return {}
     return {str(k): int(v) for k, v in frame["status"].value_counts().items()}
+
+
+def _inline_points(frame: pd.DataFrame) -> list[dict[str, Any]] | None:
+    """The actual dated values, for series short enough to quote in full."""
+    clean = frame.dropna(subset=["value"]).sort_values("timestamp")
+    if clean.empty or len(clean) > MAX_POINTS_TO_INLINE:
+        return None
+    return [
+        {
+            "timestamp": row.timestamp.date().isoformat(),
+            "value": round(float(row.value), 4),
+            "status": row.status,
+        }
+        for row in clean.itertuples()
+    ]
+
+
+def _cadence_note(frame: pd.DataFrame) -> str | None:
+    """Warn when a series mixes sampling rates, which a mean would hide."""
+    clean = frame.dropna(subset=["value"]).sort_values("timestamp")
+    if len(clean) < 3:
+        return None
+    gaps = clean["timestamp"].diff().dt.days.dropna()
+    gaps = gaps[gaps > 0]
+    if len(gaps) < 2 or gaps.min() <= 0:
+        return None
+    if gaps.max() / gaps.min() < IRREGULAR_CADENCE_FACTOR:
+        return None
+    return (
+        f"Sampling is irregular: gaps range from {int(gaps.min())} to {int(gaps.max())} "
+        "days, so this series mixes cadences (for example annual figures with a "
+        "recent spot reading). Quote individual dated values rather than the mean."
+    )
 
 
 def aggregate_timeseries(
@@ -119,6 +162,13 @@ def aggregate_timeseries(
             "last_observation": slice_["timestamp"].max().date().isoformat(),
             "observation_status_counts": _status_summary(slice_),
         }
+        # Short series are quoted in full so the caller never has to guess which
+        # value belongs to which date.
+        points = _inline_points(slice_)
+        if points is not None:
+            record["points"] = points
+        if (note := _cadence_note(slice_)) is not None:
+            record["cadence_warning"] = note
         results.append(record)
 
     notes: list[str] = []
@@ -133,6 +183,14 @@ def aggregate_timeseries(
             f"{len(thin)} features have fewer than {MIN_POINTS_FOR_CONFIDENCE} values; "
             "their aggregates are weakly supported."
         )
+    if any("points" in r for r in results):
+        notes.append(
+            "Short series include a 'points' list of the exact dated values. Quote "
+            "those directly; do not infer which value belongs to which date."
+        )
+    for record in results:
+        if (warning := record.get("cadence_warning")) and warning not in notes:
+            notes.append(warning)
     _note_simulated(store, source_ids, notes)
 
     return {

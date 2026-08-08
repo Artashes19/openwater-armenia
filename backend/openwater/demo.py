@@ -79,6 +79,20 @@ DEMO_QUESTIONS: list[dict[str, Any]] = [
         },
     },
     {
+        "id": "q7-sevan-level",
+        "question": (
+            "What was Lake Sevan's water level in 2025, and how does it compare "
+            "with the level required by the Law on Lake Sevan?"
+        ),
+        "expects": {
+            "min_tool_calls": 2,
+            "tools": ["aggregate_timeseries"],
+            # Published: 1900.22 m actual against 1901.29 m required at year-end.
+            "must_mention": ["1900", "1901"],
+            "must_state_limitations": True,
+        },
+    },
+    {
         "id": "q6-connectivity",
         "question": (
             "What drains into Lake Sevan, how large is its catchment, and which "

@@ -1,0 +1,74 @@
+feature_id,metric,timestamp,value,unit,source_id,status
+lake:lake-sevan:36956,lake_level_m,2015-12-31,1900.1900,m,src-swcadastre-sevan,official
+lake:lake-sevan:36956,lake_level_m,2016-12-31,1900.4600,m,src-swcadastre-sevan,official
+lake:lake-sevan:36956,lake_level_m,2017-12-31,1900.4200,m,src-swcadastre-sevan,official
+lake:lake-sevan:36956,lake_level_m,2018-12-31,1900.3900,m,src-swcadastre-sevan,official
+lake:lake-sevan:36956,lake_level_m,2019-12-31,1900.4300,m,src-swcadastre-sevan,official
+lake:lake-sevan:36956,lake_level_m,2020-12-31,1900.5200,m,src-swcadastre-sevan,official
+lake:lake-sevan:36956,lake_level_m,2021-12-31,1900.4300,m,src-swcadastre-sevan,official
+lake:lake-sevan:36956,lake_level_m,2022-12-31,1900.2800,m,src-swcadastre-sevan,official
+lake:lake-sevan:36956,lake_level_m,2023-12-31,1900.1700,m,src-swcadastre-sevan,official
+lake:lake-sevan:36956,lake_level_m,2024-12-31,1900.3900,m,src-swcadastre-sevan,official
+lake:lake-sevan:36956,lake_level_m,2025-08-07,1900.5900,m,src-swcadastre-sevan,official
+lake:lake-sevan:36956,lake_level_m,2025-12-31,1900.2200,m,src-swcadastre-sevan,official
+lake:lake-sevan:36956,lake_level_m,2026-08-07,1900.7500,m,src-swcadastre-sevan,official
+lake:lake-sevan:36956,lake_level_required_m,2015-12-31,1899.1300,m,src-swcadastre-sevan,official
+lake:lake-sevan:36956,lake_level_required_m,2016-12-31,1899.3400,m,src-swcadastre-sevan,official
+lake:lake-sevan:36956,lake_level_required_m,2017-12-31,1899.5600,m,src-swcadastre-sevan,official
+lake:lake-sevan:36956,lake_level_required_m,2018-12-31,1899.7800,m,src-swcadastre-sevan,official
+lake:lake-sevan:36956,lake_level_required_m,2019-12-31,1899.9900,m,src-swcadastre-sevan,official
+lake:lake-sevan:36956,lake_level_required_m,2020-12-31,1900.2100,m,src-swcadastre-sevan,official
+lake:lake-sevan:36956,lake_level_required_m,2021-12-31,1900.4200,m,src-swcadastre-sevan,official
+lake:lake-sevan:36956,lake_level_required_m,2022-12-31,1900.6400,m,src-swcadastre-sevan,official
+lake:lake-sevan:36956,lake_level_required_m,2023-12-31,1900.8600,m,src-swcadastre-sevan,official
+lake:lake-sevan:36956,lake_level_required_m,2024-12-31,1901.0700,m,src-swcadastre-sevan,official
+lake:lake-sevan:36956,lake_level_required_m,2025-12-31,1901.2900,m,src-swcadastre-sevan,official
+lake:lake-sevan:36956,release_mcm,2015-12-31,167.7400,mln m3,src-swcadastre-sevan,official
+lake:lake-sevan:36956,release_mcm,2016-12-31,167.1400,mln m3,src-swcadastre-sevan,official
+lake:lake-sevan:36956,release_mcm,2017-12-31,266.7500,mln m3,src-swcadastre-sevan,official
+lake:lake-sevan:36956,release_mcm,2018-12-31,200.6200,mln m3,src-swcadastre-sevan,official
+lake:lake-sevan:36956,release_mcm,2019-12-31,143.8600,mln m3,src-swcadastre-sevan,official
+lake:lake-sevan:36956,release_mcm,2020-12-31,162.3900,mln m3,src-swcadastre-sevan,official
+lake:lake-sevan:36956,release_mcm,2021-12-31,227.6500,mln m3,src-swcadastre-sevan,official
+lake:lake-sevan:36956,release_mcm,2022-12-31,165.0600,mln m3,src-swcadastre-sevan,official
+lake:lake-sevan:36956,release_mcm,2023-12-31,228.2300,mln m3,src-swcadastre-sevan,official
+lake:lake-sevan:36956,release_mcm,2024-12-31,131.0400,mln m3,src-swcadastre-sevan,official
+lake:lake-sevan:36956,release_mcm,2025-12-31,180.9700,mln m3,src-swcadastre-sevan,official
+reservoir:aparan-reservoir:13150804,reservoir_fill_mcm,2018-12-31,32.5200,mln m3,src-swcadastre-sevan,official
+reservoir:azat-reservoir:17884226,reservoir_fill_mcm,2018-12-31,55.4000,mln m3,src-swcadastre-sevan,official
+reservoir:96e45afd:189605501,reservoir_fill_mcm,2018-12-31,10.8800,mln m3,src-swcadastre-sevan,official
+reservoir:aparan-reservoir:13150804,reservoir_fill_mcm,2019-12-31,61.8800,mln m3,src-swcadastre-sevan,official
+reservoir:azat-reservoir:17884226,reservoir_fill_mcm,2019-12-31,69.9000,mln m3,src-swcadastre-sevan,official
+reservoir:96e45afd:189605501,reservoir_fill_mcm,2019-12-31,23.8300,mln m3,src-swcadastre-sevan,official
+reservoir:aparan-reservoir:13150804,reservoir_fill_mcm,2020-12-31,45.6300,mln m3,src-swcadastre-sevan,official
+reservoir:azat-reservoir:17884226,reservoir_fill_mcm,2020-12-31,70.0300,mln m3,src-swcadastre-sevan,official
+reservoir:96e45afd:189605501,reservoir_fill_mcm,2020-12-31,23.8500,mln m3,src-swcadastre-sevan,official
+reservoir:aparan-reservoir:13150804,reservoir_fill_mcm,2021-12-31,44.9800,mln m3,src-swcadastre-sevan,official
+reservoir:azat-reservoir:17884226,reservoir_fill_mcm,2021-12-31,62.1800,mln m3,src-swcadastre-sevan,official
+reservoir:96e45afd:189605501,reservoir_fill_mcm,2021-12-31,18.5100,mln m3,src-swcadastre-sevan,official
+reservoir:aparan-reservoir:13150804,reservoir_fill_mcm,2022-12-31,49.8100,mln m3,src-swcadastre-sevan,official
+reservoir:azat-reservoir:17884226,reservoir_fill_mcm,2022-12-31,62.7600,mln m3,src-swcadastre-sevan,official
+reservoir:96e45afd:189605501,reservoir_fill_mcm,2022-12-31,20.7100,mln m3,src-swcadastre-sevan,official
+reservoir:aparan-reservoir:13150804,reservoir_fill_mcm,2023-12-31,26.8100,mln m3,src-swcadastre-sevan,official
+reservoir:azat-reservoir:17884226,reservoir_fill_mcm,2023-12-31,42.8700,mln m3,src-swcadastre-sevan,official
+reservoir:96e45afd:189605501,reservoir_fill_mcm,2023-12-31,11.4800,mln m3,src-swcadastre-sevan,official
+reservoir:aparan-reservoir:13150804,reservoir_fill_mcm,2024-12-31,52.8600,mln m3,src-swcadastre-sevan,official
+reservoir:azat-reservoir:17884226,reservoir_fill_mcm,2024-12-31,69.0100,mln m3,src-swcadastre-sevan,official
+reservoir:96e45afd:189605501,reservoir_fill_mcm,2024-12-31,23.9100,mln m3,src-swcadastre-sevan,official
+reservoir:aparan-reservoir:13150804,reservoir_fill_mcm,2025-12-31,45.9800,mln m3,src-swcadastre-sevan,official
+reservoir:azat-reservoir:17884226,reservoir_fill_mcm,2025-12-31,67.3100,mln m3,src-swcadastre-sevan,official
+reservoir:96e45afd:189605501,reservoir_fill_mcm,2025-12-31,23.8700,mln m3,src-swcadastre-sevan,official
+reservoir:aparan-reservoir:13150804,reservoir_fill_mcm,2026-12-31,92.6100,mln m3,src-swcadastre-sevan,official
+reservoir:azat-reservoir:17884226,reservoir_fill_mcm,2026-12-31,70.3400,mln m3,src-swcadastre-sevan,official
+reservoir:96e45afd:189605501,reservoir_fill_mcm,2026-12-31,24.2000,mln m3,src-swcadastre-sevan,official
+lake:lake-sevan:36956,tunnel_inflow_mcm,2015-12-31,111.6700,mln m3,src-swcadastre-sevan,official
+lake:lake-sevan:36956,tunnel_inflow_mcm,2016-12-31,120.8000,mln m3,src-swcadastre-sevan,official
+lake:lake-sevan:36956,tunnel_inflow_mcm,2017-12-31,110.4700,mln m3,src-swcadastre-sevan,official
+lake:lake-sevan:36956,tunnel_inflow_mcm,2018-12-31,142.2900,mln m3,src-swcadastre-sevan,official
+lake:lake-sevan:36956,tunnel_inflow_mcm,2019-12-31,158.8000,mln m3,src-swcadastre-sevan,official
+lake:lake-sevan:36956,tunnel_inflow_mcm,2020-12-31,205.2000,mln m3,src-swcadastre-sevan,official
+lake:lake-sevan:36956,tunnel_inflow_mcm,2021-12-31,157.4500,mln m3,src-swcadastre-sevan,official
+lake:lake-sevan:36956,tunnel_inflow_mcm,2022-12-31,162.8300,mln m3,src-swcadastre-sevan,official
+lake:lake-sevan:36956,tunnel_inflow_mcm,2023-12-31,114.4600,mln m3,src-swcadastre-sevan,official
+lake:lake-sevan:36956,tunnel_inflow_mcm,2024-12-31,185.1500,mln m3,src-swcadastre-sevan,official
+lake:lake-sevan:36956,tunnel_inflow_mcm,2025-12-31,120.0700,mln m3,src-swcadastre-sevan,official
