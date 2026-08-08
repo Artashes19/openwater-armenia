@@ -1,0 +1,212 @@
+[
+  {
+    "reach_id": "reach:20638618",
+    "catchment_km2": 65693.1,
+    "hydrorivers_m3s": 100.201,
+    "glofas_mean_m3s": 198.01,
+    "agreement_ratio": 1.976
+  },
+  {
+    "reach_id": "reach:20637975",
+    "catchment_km2": 65269.8,
+    "hydrorivers_m3s": 99.353,
+    "glofas_mean_m3s": 197.457,
+    "agreement_ratio": 1.987
+  },
+  {
+    "reach_id": "reach:20618868",
+    "catchment_km2": 35614.8,
+    "hydrorivers_m3s": 97.544,
+    "glofas_mean_m3s": 193.574,
+    "agreement_ratio": 1.984
+  },
+  {
+    "reach_id": "reach:20614775",
+    "catchment_km2": 24955.1,
+    "hydrorivers_m3s": 63.838,
+    "glofas_mean_m3s": 185.89,
+    "agreement_ratio": 2.912
+  },
+  {
+    "reach_id": "reach:20613807",
+    "catchment_km2": 21402.6,
+    "hydrorivers_m3s": 53.046,
+    "glofas_mean_m3s": 81.239,
+    "agreement_ratio": 1.531
+  },
+  {
+    "reach_id": "reach:20614092",
+    "catchment_km2": 20977.9,
+    "hydrorivers_m3s": 52.532,
+    "glofas_mean_m3s": 79.95,
+    "agreement_ratio": 1.522
+  },
+  {
+    "reach_id": "reach:20612791",
+    "catchment_km2": 20060.9,
+    "hydrorivers_m3s": 52.457,
+    "glofas_mean_m3s": 78.425,
+    "agreement_ratio": 1.495
+  },
+  {
+    "reach_id": "reach:20606680",
+    "catchment_km2": 8788.6,
+    "hydrorivers_m3s": 21.644,
+    "glofas_mean_m3s": 40.714,
+    "agreement_ratio": 1.881
+  },
+  {
+    "reach_id": "reach:20603979",
+    "catchment_km2": 8384.5,
+    "hydrorivers_m3s": 21.089,
+    "glofas_mean_m3s": 40.385,
+    "agreement_ratio": 1.915
+  },
+  {
+    "reach_id": "reach:20602424",
+    "catchment_km2": 8094.8,
+    "hydrorivers_m3s": 21.027,
+    "glofas_mean_m3s": 39.742,
+    "agreement_ratio": 1.89
+  },
+  {
+    "reach_id": "reach:20610770",
+    "catchment_km2": 6589.5,
+    "hydrorivers_m3s": 27.027,
+    "glofas_mean_m3s": 41.43,
+    "agreement_ratio": 1.533
+  },
+  {
+    "reach_id": "reach:20605659",
+    "catchment_km2": 5899.8,
+    "hydrorivers_m3s": 24.997,
+    "glofas_mean_m3s": 35.294,
+    "agreement_ratio": 1.412
+  },
+  {
+    "reach_id": "reach:20603248",
+    "catchment_km2": 5480.5,
+    "hydrorivers_m3s": 23.431,
+    "glofas_mean_m3s": 33.616,
+    "agreement_ratio": 1.435
+  },
+  {
+    "reach_id": "reach:20601731",
+    "catchment_km2": 4785.4,
+    "hydrorivers_m3s": 15.906,
+    "glofas_mean_m3s": 15.838,
+    "agreement_ratio": 0.996
+  },
+  {
+    "reach_id": "reach:20586576",
+    "catchment_km2": 3747.4,
+    "hydrorivers_m3s": 28.25,
+    "glofas_mean_m3s": 42.146,
+    "agreement_ratio": 1.492
+  },
+  {
+    "reach_id": "reach:20588973",
+    "catchment_km2": 3435.8,
+    "hydrorivers_m3s": 26.901,
+    "glofas_mean_m3s": 41.819,
+    "agreement_ratio": 1.555
+  },
+  {
+    "reach_id": "reach:20589769",
+    "catchment_km2": 3262.3,
+    "hydrorivers_m3s": 26.041,
+    "glofas_mean_m3s": 40.953,
+    "agreement_ratio": 1.573
+  },
+  {
+    "reach_id": "reach:20599440",
+    "catchment_km2": 2646.8,
+    "hydrorivers_m3s": 8.867,
+    "glofas_mean_m3s": 18.78,
+    "agreement_ratio": 2.118
+  },
+  {
+    "reach_id": "reach:20606136",
+    "catchment_km2": 2302.2,
+    "hydrorivers_m3s": 0.932,
+    "glofas_mean_m3s": 1.07,
+    "agreement_ratio": 1.148
+  },
+  {
+    "reach_id": "reach:20620457",
+    "catchment_km2": 2096.2,
+    "hydrorivers_m3s": 6.268,
+    "glofas_mean_m3s": 13.811,
+    "agreement_ratio": 2.203
+  },
+  {
+    "reach_id": "reach:20626743",
+    "catchment_km2": 2017.3,
+    "hydrorivers_m3s": 10.821,
+    "glofas_mean_m3s": 25.271,
+    "agreement_ratio": 2.335
+  },
+  {
+    "reach_id": "reach:20626826",
+    "catchment_km2": 1788.9,
+    "hydrorivers_m3s": 9.601,
+    "glofas_mean_m3s": 21.553,
+    "agreement_ratio": 2.245
+  },
+  {
+    "reach_id": "reach:20591542",
+    "catchment_km2": 1697.8,
+    "hydrorivers_m3s": 7.685,
+    "glofas_mean_m3s": 11.734,
+    "agreement_ratio": 1.527
+  },
+  {
+    "reach_id": "reach:20625217",
+    "catchment_km2": 1449.1,
+    "hydrorivers_m3s": 7.811,
+    "glofas_mean_m3s": 3.229,
+    "agreement_ratio": 0.413
+  },
+  {
+    "reach_id": "reach:20611826",
+    "catchment_km2": 1401.0,
+    "hydrorivers_m3s": 1.539,
+    "glofas_mean_m3s": 2.781,
+    "agreement_ratio": 1.807
+  },
+  {
+    "reach_id": "reach:20592642",
+    "catchment_km2": 1305.9,
+    "hydrorivers_m3s": 8.776,
+    "glofas_mean_m3s": 22.25,
+    "agreement_ratio": 2.535
+  },
+  {
+    "reach_id": "reach:20608020",
+    "catchment_km2": 1254.5,
+    "hydrorivers_m3s": 0.534,
+    "glofas_mean_m3s": 0.543,
+    "agreement_ratio": 1.018
+  },
+  {
+    "reach_id": "reach:20619925",
+    "catchment_km2": 1224.9,
+    "hydrorivers_m3s": 4.494,
+    "glofas_mean_m3s": 6.801,
+    "agreement_ratio": 1.513
+  },
+  {
+    "reach_id": "reach:20595594",
+    "catchment_km2": 1144.7,
+    "hydrorivers_m3s": 7.932,
+    "glofas_mean_m3s": 13.304,
+    "agreement_ratio": 1.677
+  },
+  {
+    "reach_id": "reach:20597198",
+    "catchment_km2": 1068.1,
+    "hydrorivers_m3s": 5.454,
+    "glofas_mean_m3s": 9.108,
+    "agreement_ratio": 1.67
+  }
+]

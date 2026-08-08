@@ -103,13 +103,23 @@ def _number(value: Any) -> float | None:
 
 
 def _year_from_header(header: Any) -> str | None:
-    """Headers are either '31.12.2015' or a bare '2018'."""
+    """Headers are either '31.12.2015' or a bare '2018'.
+
+    A bare header for the CURRENT year is year-to-date, not a completed year.
+    Stamping it 31 December would make a partial figure read as final, so it
+    gets the retrieval date instead — which is what the value actually is.
+    An explicit '31.12.2025' is taken at face value.
+    """
     text = str(header).strip()
     if match := re.search(r"(\d{2})\.(\d{2})\.(\d{4})", text):
         day, month, year = match.groups()
         return f"{year}-{month}-{day}"
     if match := re.fullmatch(r"(\d{4})(\.0)?", text):
-        return f"{match.group(1)}-12-31"
+        year = int(match.group(1))
+        today = date.today()
+        if year >= today.year:
+            return today.isoformat()
+        return f"{year}-12-31"
     return None
 
 

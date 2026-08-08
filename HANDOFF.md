@@ -14,11 +14,11 @@ time-series tools, and reports its evidence, sources and limitations.
 
 | | |
 |---|---|
-| Features | **1,774** — 12 admin, 121 rivers, 53 lakes, 38 reservoirs, 44 observation points, 1,506 river reaches |
-| Observations | **48,297** — 48,224 modelled (ERA5), 73 official (State Water Cadastre) |
+| Features | **1,774** — 12 admin, 121 rivers, 53 lakes, 38 reservoirs, 44 climate reference points, 1,506 river reaches |
+| Observations | **81,177** — 81,104 modelled (48,224 ERA5 + 32,880 GloFAS), 73 official (State Water Cadastre) |
 | Sources | 9 — 1 `official`, 7 `secondary`, 1 `derived`, **0 `simulated`** |
-| Agent tools | 8 analysis tools + `submit_answer` |
-| Tests | **107 passing**, plus 7 demo questions verified end-to-end against the live model |
+| Agent tools | 9 analysis tools + `submit_answer` |
+| Tests | **129 passing**, plus 7 opt-in demo questions verified end-to-end against the live model |
 | Code | ~2.7k lines backend, ~1.5k frontend, ~1.6k scripts, ~1.3k tests |
 | Repo | https://github.com/Artashes19/openwater-armenia (private) |
 
@@ -41,7 +41,8 @@ POST /api/ask
 agent.py ── one DeepSeek conversation, function calling
     │   ├── tools/spatial.py      features_in_region, nearby_features, feature_details
     │   ├── tools/network.py      trace_network  (upstream / downstream)
-    │   ├── tools/timeseries.py   aggregate, compare_periods, compare_regions
+    │   ├── tools/timeseries.py   aggregate + rank, compare_metrics,
+    │   │                         compare_periods, compare_regions
     │   └── tools/registry.py     schemas, dispatch, operation trace
     ▼
 mapactions.py ── validates every requested map change against real feature ids
@@ -86,10 +87,12 @@ at **4,759 km²** against a published ~4,900 km².
 | Rivers, lakes, reservoirs | secondary | OpenStreetMap (ODbL) |
 | 1,506 reaches: discharge, catchment, order, topology | secondary | HydroRIVERS v1.0 |
 | Daily precipitation 2023–2025 | secondary | ERA5-Land via Open-Meteo |
-| Observation-point positions | derived | Real towns placed on real rivers |
+| Climate reference locations | derived | Real towns placed on real rivers |
 
-**All geometry is real.** Lengths, areas, distances, catchments and "what is in
-this region" are facts about real geography.
+**River, lake, reservoir, administrative and network geometry comes from real
+geographic datasets.** Lengths, areas, distances, catchments and "what is in
+this region" are facts about real geography. Climate reference locations are
+derived from real settlements and rivers and are not official gauges.
 
 **The headline official fact:** at end-2025 Lake Sevan stood at **1900.22 m**
 against the **1901.29 m** required by the Law on Lake Sevan — **1.07 m short**.
@@ -166,38 +169,36 @@ Kept as an engineering record; each was caught by probing rather than assumption
 
 ## 6. Known problems, worst first
 
-**1. The cadastre's current-year column is partial but stamped as year-end.**
-The reservoir-fill table has a 2026 column that is year-to-date, and
-`fetch_cadastre.py` stamps every annual column `31 December`. So a partial 2026
-figure looks like a completed year. *Fix:* in `_year_from_header`, stamp the
-current year with the retrieval date instead of 31 December, or drop the
-current-year column. Small change, real correctness issue — **do this first.**
+**1. Evaluation is thin.** See §8 — this is now the main gap.
 
-**2. No daily discharge in the snapshot.** The cross-validation works (139 of
-305 reaches agreed) but building the series exhausted Open-Meteo's hourly
-budget. The probe is cached, so re-running `scripts/fetch_observations.py`
-resumes cheaply. Every reach still carries a real long-term average discharge.
+**2. Climate reference points are derived positions.** Real towns on real
+rivers, but not gauges, and the precipitation attached to them is an ERA5 model
+estimate for that position rather than an instrument reading. Labelled
+throughout, but a reviewer will still ask.
 
-**3. Observation points are synthetic positions.** Real towns on real rivers,
-but not gauges. Every precipitation series is attached to a place that is not a
-monitoring station. Honest, labelled, but a reviewer will ask.
+**3. No water quality, groundwater or supply data.** The cadastre has
+abstraction permits — see §7.
 
-**4. No water quality, abstraction, groundwater or supply data.** The cadastre
-has abstraction — see §7.
-
-**5. Rivers merged by name.** Two unrelated streams sharing a name become one
+**4. Rivers merged by name.** Two unrelated streams sharing a name become one
 feature.
 
-**6. The flow network omits canals, pipes and diversions.** This matters most in
+**5. The flow network omits canals, pipes and diversions.** This matters most in
 the Ararat valley, where much of the water is managed infrastructure. An
-upstream/downstream answer there is about the *natural* channel only, and the
+upstream/downstream answer there covers the *natural* channel only — and the
 Ararat valley is exactly where the permits data will land.
 
-**7. Sevan's outlet appears in its own upstream trace.** The Hrazdan flows out
-of Sevan; seeding from every touching reach includes the outlet. The agent
-noticed and reported it unprompted, but it is still a wart.
+**6. `compare_metrics` only compares single values.** Comparing two *series*
+(rather than two points) still routes through `compare_periods` /
+`compare_regions`, which cover the common cases but not every shape.
 
-**8. Evaluation is thin.** See §8 — this is the real gap.
+### Fixed since the first draft
+
+- Cadastre current-year column now stamped with the retrieval date, so a partial
+  year no longer reads as complete.
+- GloFAS resolved: 30 cross-validated reaches, 32,880 daily discharge rows.
+- Sevan's outlet no longer appears in its own upstream trace; it now correctly
+  seeds the downstream one, and the catchment figure is unaffected.
+- Model arithmetic removed — `compare_metrics` plus an explicit `rank` field.
 
 ---
 
@@ -257,7 +258,7 @@ This is the most important item and currently the weakest.
 
 ### What exists
 
-- 107 unit tests over the deterministic tools — genuinely good coverage of the
+- 129 tests over the deterministic tools and response contracts — genuinely good coverage of the
   spatial and temporal maths, missing-data behaviour and map-action validation.
 - 7 demo questions checked end-to-end against the live model.
 - `scripts/evaluate_demo_questions.py` runs them N times and reports pass rates.
@@ -283,17 +284,24 @@ Three specific holes:
 
 ### What to build, in order
 
-**(a) Numeric faithfulness checker — highest leverage, fully automatic.**
+**(a) Structured claims, validated mechanically — build this first.**
 
-Extract every number from the answer text; check each appears in that run's tool
-results within rounding tolerance. Any number that does not is a hallucination
-candidate. No labelling, no judge model, no human. This catches the entire class
-of bug that produced the Sevan error, and it runs on every question you already
-have. **Build this first.**
+Make `submit_answer` return a `claims` array where each numeric statement
+carries `value`, `unit`, `metric`, `date`, `record_ids` and the `operation_id`
+that produced it. Then check mechanically that the operation ran, returned those
+records, and that value/unit/date/metric all match.
 
-Allow a small whitelist for legitimately derived figures (a difference the agent
-computed from two tool numbers), but flag rather than ignore them — a derived
-number is exactly where arithmetic slips hide.
+Keep a prose-number check as a *second* guard: every number appearing in the
+text must correspond to a validated claim. That catches numbers the model
+mentions but omits from `claims`.
+
+> **Correction to an earlier draft of this document.** It previously suggested
+> the prose check alone would suffice, with "a small whitelist for figures the
+> agent derived from two tool numbers". That was wrong on both counts. A
+> membership check cannot catch a correct number attached to the wrong date —
+> which is exactly the bug that occurred. And whitelisting model arithmetic
+> punches a hole in the invariant the product rests on. There is now a
+> `compare_metrics` tool, and the model does no arithmetic at all.
 
 **(b) A negative set — around 15 questions with no answer in the data.**
 

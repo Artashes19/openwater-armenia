@@ -7,7 +7,7 @@ from __future__ import annotations
 from typing import Any
 
 # A polygon over the Ararat valley / Yerevan area — dense in rivers, reservoirs
-# and derived stations, so it exercises every tool. Used as the default demo
+# and derived climate reference locations, so it exercises every tool. Used as the default demo
 # selection so the fixed questions are reproducible.
 DEMO_REGION: dict[str, Any] = {
     "type": "Polygon",
@@ -23,7 +23,7 @@ DEMO_REGION: dict[str, Any] = {
 DEMO_QUESTIONS: list[dict[str, Any]] = [
     {
         "id": "q1-inventory",
-        "question": "What rivers, lakes, reservoirs and stations are inside this selected area?",
+        "question": "What rivers, lakes, reservoirs and climate reference points are inside this selected area?",
         "expects": {
             "min_tool_calls": 1,
             "tools": ["features_in_region"],
@@ -33,7 +33,7 @@ DEMO_QUESTIONS: list[dict[str, Any]] = [
     },
     {
         "id": "q2-proximity",
-        "question": "Highlight reservoirs in this area that are within 10 km of a monitoring station.",
+        "question": "Highlight reservoirs in this area that are within 10 km of a climate reference point.",
         "expects": {
             "min_tool_calls": 1,
             "tools": ["nearby_features"],
@@ -44,7 +44,7 @@ DEMO_QUESTIONS: list[dict[str, Any]] = [
     {
         "id": "q3-trend",
         "question": (
-            "Which observation points here had less precipitation in the most recent "
+            "Which climate reference points here had less precipitation in the most recent "
             "30 days than in the 30 days before?"
         ),
         "expects": {
@@ -57,7 +57,7 @@ DEMO_QUESTIONS: list[dict[str, Any]] = [
     {
         "id": "q4-multistep",
         "question": (
-            "Inside this polygon, find observation points on or near rivers, compare "
+            "Inside this polygon, find climate reference points on or near rivers, compare "
             "the latest period with the previous one, highlight the largest declines, "
             "and explain what data is missing."
         ),
@@ -85,8 +85,8 @@ DEMO_QUESTIONS: list[dict[str, Any]] = [
             "with the level required by the Law on Lake Sevan?"
         ),
         "expects": {
-            "min_tool_calls": 2,
-            "tools": ["aggregate_timeseries"],
+            "min_tool_calls": 3,
+            "tools": ["aggregate_timeseries", "compare_metrics"],
             # Published: 1900.22 m actual against 1901.29 m required at year-end.
             "must_mention": ["1900", "1901"],
             "must_state_limitations": True,
@@ -96,7 +96,7 @@ DEMO_QUESTIONS: list[dict[str, Any]] = [
         "id": "q6-connectivity",
         "question": (
             "What drains into Lake Sevan, how large is its catchment, and which "
-            "observation points lie inside that basin?"
+            "climate reference points lie inside that basin?"
         ),
         "expects": {
             "min_tool_calls": 1,

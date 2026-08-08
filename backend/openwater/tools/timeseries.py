@@ -107,14 +107,28 @@ def _cadence_note(frame: pd.DataFrame) -> str | None:
     )
 
 
+RANKABLE = {"mean", "max", "min", "n_values"}
+
+# Beyond this, two compared values are far enough apart in time that calling
+# their difference a comparison is misleading.
+MAX_ALIGNED_GAP_DAYS = 45
+
+
 def aggregate_timeseries(
     store: DataStore,
     feature_ids: Sequence[str],
     metric: str,
     start: str | None = None,
     end: str | None = None,
+    rank_by: str = "mean",
+    rank_descending: bool = True,
 ) -> dict[str, Any]:
-    """Per-feature aggregate and linear trend for one metric over one window."""
+    """Per-feature aggregate, linear trend and explicit rank for one metric.
+
+    Results carry a ``rank`` so "which of these is largest" is answered here
+    rather than by the model scanning the list and picking one — selection over
+    numbers is arithmetic too.
+    """
     metric_info = store.metrics.get(metric)
     unit = metric_info.unit if metric_info else ""
 
@@ -171,7 +185,27 @@ def aggregate_timeseries(
             record["cadence_warning"] = note
         results.append(record)
 
+    # Rank deterministically. Features without data are unranked rather than
+    # ranked last, which would imply they came bottom on the measurement.
+    key = rank_by if rank_by in RANKABLE else "mean"
+    ranked = sorted(
+        (r for r in results if r.get("available") and r.get(key) is not None),
+        key=lambda r: r[key],
+        reverse=bool(rank_descending),
+    )
+    for position, record in enumerate(ranked, start=1):
+        record["rank"] = position
+    for record in results:
+        record.setdefault("rank", None)
+
     notes: list[str] = []
+    if ranked:
+        direction = "highest" if rank_descending else "lowest"
+        notes.append(
+            f"'rank' orders features by {key}, {direction} first. Rank 1 is "
+            f"{ranked[0]['feature_name']}. Features with no data are unranked, "
+            "not ranked last."
+        )
     if no_data:
         notes.append(
             f"{len(no_data)} of {len(feature_ids)} features have no {metric} data in this "
@@ -363,6 +397,165 @@ def _resolve_windows(
     p_end = r_start - pd.Timedelta(days=1)
     p_start = p_end - period + pd.Timedelta(days=1)
     return r_start, r_end, p_start, p_end
+
+
+def compare_metrics(
+    store: DataStore,
+    left_feature_id: str,
+    left_metric: str,
+    right_feature_id: str,
+    right_metric: str,
+    left_date: str | None = None,
+    right_date: str | None = None,
+    tolerance_days: int = 31,
+) -> dict[str, Any]:
+    """Compare two individual values and return the difference.
+
+    Exists so the model never subtracts. An answer like "Lake Sevan is 1.07 m
+    below its legally required level" must come from here, with both operands
+    carrying their own date, unit, record and source — not from the model doing
+    arithmetic on two numbers it read out of separate tool results.
+    """
+    left = _resolve_point(store, left_feature_id, left_metric, left_date, tolerance_days)
+    right = _resolve_point(store, right_feature_id, right_metric, right_date, tolerance_days)
+
+    notes: list[str] = []
+    difference: float | None = None
+    percent: float | None = None
+    unit = left.get("unit") or right.get("unit") or ""
+    comparable = True
+
+    if not left["available"] or not right["available"]:
+        comparable = False
+        missing = [s["label"] for s in (left, right) if not s["available"]]
+        notes.append(
+            f"No value available for {', '.join(missing)}, so no difference is "
+            "reported. This is missing data, not a difference of zero."
+        )
+    elif left["unit"] != right["unit"]:
+        # Subtracting metres from million cubic metres is meaningless.
+        comparable = False
+        notes.append(
+            f"Units differ ({left['unit']} vs {right['unit']}), so these two "
+            "values cannot be subtracted. Compare quantities of the same kind."
+        )
+    else:
+        difference = round(left["value"] - right["value"], 6)
+        # A percentage is only meaningful comparing like with like. The gap
+        # between a lake level and its required level is 1.07 m on a ~1900 m
+        # datum; calling that "0.06%" would be actively misleading.
+        if left_metric == right_metric and right["value"] not in (0, None):
+            percent = round(difference / abs(right["value"]) * 100.0, 4)
+        else:
+            notes.append(
+                "The two sides are different metrics, so only the absolute "
+                "difference is meaningful; no percentage is reported."
+            )
+
+    for side in (left, right):
+        if side["available"] and side.get("matched_date") != side.get("requested_date"):
+            if side.get("requested_date"):
+                notes.append(
+                    f"{side['label']}: nearest value is dated {side['matched_date']}, "
+                    f"not the requested {side['requested_date']}."
+                )
+
+    # Two sides taken from different moments are not a like-for-like comparison.
+    # This bites hardest when no dates are given and each side independently
+    # takes its latest: a 2026 lake level against a 2025 legal target looks
+    # authoritative and is meaningless.
+    date_gap_days: int | None = None
+    if left["available"] and right["available"]:
+        gap = abs(_parse_date(left["matched_date"]) - _parse_date(right["matched_date"]))
+        date_gap_days = int(gap.days)
+        if date_gap_days > MAX_ALIGNED_GAP_DAYS:
+            notes.append(
+                f"The two values are {date_gap_days} days apart "
+                f"({left['matched_date']} vs {right['matched_date']}), so this is not a "
+                "like-for-like comparison. Say so, or re-run with matching dates. "
+                "A target that changes year on year must be compared against the same "
+                "year's value."
+            )
+
+    source_ids = sorted({s["source_id"] for s in (left, right) if s.get("source_id")})
+    statuses = {s.get("status") for s in (left, right) if s.get("status")}
+    if statuses == {"official", "secondary"}:
+        notes.append(
+            "One side is official and the other is modelled; say so rather than "
+            "describing both the same way."
+        )
+    _note_simulated(store, set(source_ids), notes)
+
+    return {
+        "operation": "compare_metrics",
+        "left": left,
+        "right": right,
+        "difference": difference,
+        "difference_description": (
+            f"left minus right, in {unit}" if comparable else "not computed"
+        ),
+        "percent_difference": percent,
+        "unit": unit,
+        "comparable": comparable,
+        "date_gap_days": date_gap_days,
+        "dates_aligned": (date_gap_days is not None and date_gap_days <= MAX_ALIGNED_GAP_DAYS),
+        "source_ids": source_ids,
+        "notes": notes,
+    }
+
+
+def _resolve_point(
+    store: DataStore,
+    feature_id: str,
+    metric: str,
+    when: str | None,
+    tolerance_days: int,
+) -> dict[str, Any]:
+    """Pick the single observation a comparison side refers to."""
+    feature = store.feature(feature_id)
+    label = f"{feature.name} {metric}" if feature else f"{feature_id} {metric}"
+    base: dict[str, Any] = {
+        "feature_id": feature_id,
+        "feature_name": feature.name if feature else None,
+        "metric": metric,
+        "label": label,
+        "requested_date": when,
+        "available": False,
+    }
+    if feature is None:
+        base["reason"] = f"Unknown feature '{feature_id}'."
+        return base
+
+    frame = store.observations_for([feature_id], metric).dropna(subset=["value"])
+    if frame.empty:
+        base["reason"] = f"No {metric} observations for {feature.name}."
+        return base
+
+    frame = frame.sort_values("timestamp")
+    if when:
+        target = _parse_date(when)
+        gaps = (frame["timestamp"] - target).abs()
+        best = gaps.idxmin()
+        if gaps.loc[best] > pd.Timedelta(days=int(tolerance_days)):
+            base["reason"] = (
+                f"Nearest {metric} value for {feature.name} is "
+                f"{gaps.loc[best].days} days from {when}, beyond the "
+                f"{tolerance_days}-day tolerance."
+            )
+            return base
+        row = frame.loc[best]
+    else:
+        row = frame.iloc[-1]
+
+    base.update({
+        "available": True,
+        "value": round(float(row["value"]), 6),
+        "unit": row["unit"],
+        "matched_date": row["timestamp"].date().isoformat(),
+        "source_id": row["source_id"],
+        "status": row["status"],
+    })
+    return base
 
 
 def compare_regions(

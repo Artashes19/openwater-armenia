@@ -156,9 +156,15 @@ def fixture_seed_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
          "status": "simulated"},
     ]))
 
+    # Two metrics with DIFFERENT units, so the unit-mismatch guard on
+    # compare_metrics can be tested without reaching for the real snapshot.
     (seed / "metrics.json").write_text(json.dumps([
         {"key": "discharge_m3s", "label": "Discharge", "unit": "m3/s",
          "description": "Test metric."},
+        {"key": "level_m", "label": "Level", "unit": "m",
+         "description": "Test metric in a different unit."},
+        {"key": "target_level_m", "label": "Target level", "unit": "m",
+         "description": "Test metric, same unit as level_m, different meaning."},
     ]))
 
     # Station A: recent mean 5, previous mean 10 -> a clean -50% decline.
@@ -166,11 +172,12 @@ def fixture_seed_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
     # Station B also carries one explicitly missing value, which must not be
     # read as a zero. Station "no-data" has no rows at all.
     rows = []
-    def add(feature_id: str, day: str, value: str) -> None:
+    def add(feature_id: str, day: str, value: str,
+            metric: str = "discharge_m3s", unit: str = "m3/s") -> None:
         rows.append({
-            "id": f"obs:{feature_id}:{day}", "feature_id": feature_id,
-            "metric": "discharge_m3s", "timestamp": day, "value": value,
-            "unit": "m3/s", "source_id": "src-test-sim", "status": "simulated",
+            "id": f"obs:{feature_id}:{metric}:{day}", "feature_id": feature_id,
+            "metric": metric, "timestamp": day, "value": value,
+            "unit": unit, "source_id": "src-test-sim", "status": "simulated",
         })
 
     for day in ("2025-01-05", "2025-01-15", "2025-01-25"):
@@ -180,6 +187,11 @@ def fixture_seed_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
         add("station:a", day, "5")
         add("station:b", day, "10")
     add("station:b", "2025-02-27", "")  # explicitly missing
+
+    # A level and its target, in metres — the Sevan-shaped comparison.
+    add("station:a", "2025-06-30", "1900.22", "level_m", "m")
+    add("station:a", "2025-06-30", "1901.29", "target_level_m", "m")
+    add("station:a", "2024-06-30", "1900.00", "level_m", "m")
 
     with (seed / "observations.csv").open("w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(handle, fieldnames=["id", "feature_id", "metric", "timestamp",

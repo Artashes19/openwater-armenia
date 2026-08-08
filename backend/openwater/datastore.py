@@ -199,10 +199,16 @@ class DataStore:
         return df
 
     def stats(self) -> dict[str, Any]:
+        by_status: dict[str, int] = {}
+        if not self.observations.empty:
+            by_status = {
+                str(k): int(v) for k, v in self.observations["status"].value_counts().items()
+            }
         return {
             "features": len(self.features),
             "by_layer": {k: len(v) for k, v in self.by_layer.items()},
             "observations": int(len(self.observations)),
+            "observations_by_status": by_status,
             "sources": len(self.sources),
             "metrics": sorted(self.metrics),
             "time_range": self.observation_time_range(),

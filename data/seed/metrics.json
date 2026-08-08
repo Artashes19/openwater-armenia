@@ -3,7 +3,7 @@
     "key": "precipitation_mm",
     "label": "Daily precipitation",
     "unit": "mm",
-    "description": "ERA5-Land reanalysis precipitation at the observation point. Available for every observation point.",
+    "description": "ERA5-Land reanalysis precipitation at the climate reference location. Available for every climate reference location.",
     "higher_is_better": null
   },
   {

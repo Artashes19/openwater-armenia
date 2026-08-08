@@ -497,7 +497,7 @@ def build_sources() -> list[dict[str, Any]]:
         },
         {
             "id": "src-derived-stations",
-            "name": "Derived river observation points",
+            "name": "Derived climate reference locations",
             "organization": "OpenWater Armenia (this project)",
             "url": "https://github.com/openwater-armenia/hackathon-mvp#derived-stations",
             "retrieved_at": RETRIEVED,
@@ -569,8 +569,8 @@ def build_metrics() -> list[dict[str, Any]]:
             "label": "Daily precipitation",
             "unit": "mm",
             "description": (
-                "ERA5-Land reanalysis precipitation at the observation point. "
-                "Available for every observation point."
+                "ERA5-Land reanalysis precipitation at the climate reference "
+                "location. Available for every climate reference location."
             ),
             "higher_is_better": None,
         },

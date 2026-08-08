@@ -24,12 +24,15 @@ enforced in code, surfaced in the UI, and repeated in the agent's prompt.
 | 121 named rivers | **Secondary** | OpenStreetMap via Overpass (ODbL) |
 | 53 lakes and ponds, 38 reservoirs | **Secondary** | OpenStreetMap via Overpass (ODbL) |
 | 1,506 river reaches — discharge, catchment, flow topology | **Secondary** | HydroRIVERS v1.0 (HydroSHEDS) |
-| 44 observation points | **Derived** | Real OSM towns placed on real named rivers |
+| 44 climate reference points | **Derived** | Real OSM towns placed on real named rivers |
 | Daily precipitation, 2023–2025 (48,224 records) | **Secondary** | ERA5-Land reanalysis via Open-Meteo |
-| Daily river discharge — *not in this snapshot, see below* | **Secondary** | GloFAS v4 via Open-Meteo |
+| Daily discharge on 30 cross-validated reaches (32,880 records) | **Secondary** | GloFAS v4 via Open-Meteo |
 
-**All geometry is real.** Lengths, areas, distances, catchment sizes and "what
-is inside this region" are real facts about real geography.
+**River, lake, reservoir, administrative and network geometry comes from real
+geographic datasets.** Lengths, areas, distances, catchment sizes and "what is
+inside this region" are real facts about real geography. The exception is the
+climate reference points, which are derived from real settlements and real
+rivers and are **not** official gauges.
 
 **Some values are official measurements.** Armenia's [State Water
 Cadastre](http://swcadastre.env.am/Sevan.aspx) publishes Lake Sevan's level,
@@ -48,7 +51,7 @@ real conditions, and the agent reports them as real — but it says *modelled* o
 *reanalysis*, never *measured*, and notes that they smooth the local extremes
 that matter in mountain terrain.
 
-**Observation-point positions are derived, not an official network.** Armenia's
+**Climate reference locations are derived, not an official network.** Armenia's
 river gauge network is run by the Hydrometeorology and Monitoring Center SNCO
 and is not published as open geodata; its portal (`emi.am`) and the national
 open-data portal (`data.gov.am`) do not resolve, and Armstat's PxWeb API returns
@@ -78,21 +81,18 @@ Extract into rows; don't retrieve.
 (`discharge_avg_m3s`, from HydroRIVERS/WaterGAP). That is always available and
 is what the connectivity answers are built on.
 
-The **daily** GloFAS discharge series is not in the committed snapshot. GloFAS
-runs on a ~5 km grid that does not resolve most Armenian mountain catchments —
-snapping naively, 28 of 44 observation points picked up the wrong river, with
-`Azat at Artashat` reporting the Araks' 186 m³/s as the Azat's. The pipeline
-therefore cross-checks every candidate reach against HydroRIVERS' independent
-WaterGAP estimate and keeps only those agreeing within a factor of 3; 139 of 305
-candidates passed when measured. Building the series then exhausted Open-Meteo's
-hourly free-tier budget, so it is omitted rather than half-populated.
+The **daily** GloFAS series covers **30 reaches**, deliberately not all of them.
+GloFAS runs on a ~5 km grid that does not resolve most Armenian mountain
+catchments — snapping naively, 28 of 44 reference points picked up the wrong
+river, with `Azat at Artashat` reporting the Araks' 186 m³/s as the Azat's.
 
-To add it, re-run the fetcher — the probe results are cached under
-`$OPENWATER_DATA_ROOT/work`, so it resumes rather than repaying:
-
-```bash
-python scripts/fetch_observations.py
-```
+So the pipeline cross-checks every candidate reach against HydroRIVERS'
+independent WaterGAP estimate and keeps only those agreeing within a factor of
+3. Of 305 candidates, 140 passed; 30 were then selected at least 12 km apart so
+the layer is not one trunk river sampled repeatedly. Reaches that failed carry
+no daily series at all, which the app reports as unavailable rather than as low
+flow. `data/seed/validated_reaches.json` records every accepted reach with both
+estimates and the agreement ratio, so the check is auditable.
 
 ---
 
@@ -188,21 +188,23 @@ is always shown in the sidebar and echoed back in the answer.
 
 ### Demo questions
 
-1. What rivers, lakes, reservoirs and stations are inside this selected area?
-2. Highlight reservoirs in this area that are within 10 km of a monitoring station.
-3. Which observation points here had less precipitation in the most recent 30
+1. What rivers, lakes, reservoirs and climate reference points are inside this selected area?
+2. Highlight reservoirs in this area that are within 10 km of a climate reference point.
+3. Which climate reference points here had less precipitation in the most recent 30
    days than in the 30 days before?
-4. Inside this polygon, find observation points on or near rivers, compare the
+4. Inside this polygon, find climate reference points on or near rivers, compare the
    latest period with the previous one, highlight the largest declines, and
    explain what data is missing.
 5. What can and cannot be concluded about this region from the available data?
-6. What drains into Lake Sevan, how large is its catchment, and which
-   observation points lie inside that basin?
+6. What was Lake Sevan's water level in 2025, and how does it compare with the
+   level required by the Law on Lake Sevan?
+7. What drains into Lake Sevan, how large is its catchment, and which climate
+   reference points lie inside that basin?
 
 Question 4 is the multi-step one: it typically runs 5–6 tool calls and updates
 the map. Question 3 is where the grounding shows — the agent reports the
 declines *and* flags when every point moved together, which is the seasonal
-cycle rather than a site-specific change. Question 6 is checkable against
+cycle rather than a site-specific change. Question 7 is checkable against
 published figures: the traced Sevan catchment comes out at 4,759 km² against a
 published ~4,900 km².
 
@@ -221,7 +223,8 @@ agent.py ── one DeepSeek conversation, function calling
     │            │
     │            ├── tools/spatial.py      features_in_region, nearby_features, feature_details
     │            ├── tools/network.py      trace_network (upstream / downstream)
-    │            ├── tools/timeseries.py   aggregate, compare_periods, compare_regions
+    │            ├── tools/timeseries.py   aggregate + rank, compare_metrics,
+    │            │                         compare_periods, compare_regions
     │            └── tools/registry.py     schemas, dispatch, operation trace
     │
     ▼
@@ -237,9 +240,12 @@ Two rules are enforced in code rather than trusted to the model:
   feature id; the dispatcher resolves that to real geometry. A result layer is
   assembled by the backend from feature ids, so the model cannot draw shapes
   onto the map that are not backed by real features.
-- **The model never calculates.** It chooses which deterministic function to
-  run. All spatial relationships, means, trends and comparisons are computed in
-  Python and returned with record ids and source ids.
+- **The model never calculates.** Not spatial relationships, not means or
+  trends, and **not arithmetic** — it does not subtract, percentage, total or
+  rank anything. `compare_metrics` returns a difference together with both
+  operands, their dates, units and sources; `aggregate_timeseries` returns an
+  explicit `rank`. There is no whitelist for "small" model arithmetic, because
+  a derived number is exactly where a slip hides.
 
 Distances and areas are measured in EPSG:32638 (UTM 38N), so results are in
 metres and reproducible.
@@ -274,6 +280,8 @@ that path — never that anything did, nor who is responsible.
   seasonality.
 - Reaches whose two source models disagreed carry no discharge at all, rather
   than a doubtful number.
+- Two values compared from dates far apart are flagged as not like-for-like,
+  rather than silently differenced.
 - An evidence item citing a source id that does not exist has it stripped, and
   the UI shows the warning.
 
@@ -285,7 +293,7 @@ that path — never that anything did, nor who is responsible.
 conda activate openwater-mvp && pytest
 ```
 
-78 tests covering polygon intersection, clipped lengths, distance queries,
+129 tests covering polygon intersection, clipped lengths, distance queries,
 period aggregation and comparison, missing-data behaviour, region priority, tool
 dispatch, source ids on evidence, and map-action validation.
 
@@ -357,16 +365,16 @@ base map-agent flow is solid.
 
 ## Known limitations
 
-- **No official Armenian measurements.** Everything is modelled or
-  crowd-sourced. `data.gov.am` and `emi.am` do not resolve; `armstat.am` and
-  `env.am` publish PDFs, not machine-readable data. Nothing in the catalogue has
-  status `official`.
+- **Official coverage is narrow.** The State Water Cadastre supplies 73 records
+  for Lake Sevan and selected reservoir metrics, but there is no open official
+  gauge network, water-quality series, groundwater series or supply dataset.
+  `data.gov.am` and `emi.am` do not resolve, and Armstat's API returns errors.
 - **Values are reanalysis, not gauge readings.** ERA5-Land (~9 km) and GloFAS
   (~5 km) smooth the local extremes that matter most in mountain terrain.
 - **Discharge coverage is partial by design** — only cross-validated reaches
   carry a daily series. This is a deliberate refusal to publish doubtful
   numbers, not missing work.
-- **Observation-point positions are derived** and do not correspond to real
+- **Climate reference locations are derived** and do not correspond to real
   gauges.
 - OpenStreetMap tagging is inconsistent: a few reservoirs are tagged
   `water=lake` (and so appear in the lakes layer) and vice versa. The agent

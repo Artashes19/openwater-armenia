@@ -209,6 +209,51 @@ def tool_specs(store: DataStore) -> list[dict[str, Any]]:
         {
             "type": "function",
             "function": {
+                "name": "compare_metrics",
+                "description": (
+                    "Compare two individual values and get the difference. Use this "
+                    "whenever an answer needs a gap, shortfall, surplus or difference "
+                    "between two numbers — for example a lake's level against the "
+                    "level the law requires, or one reservoir against another. "
+                    "You must NEVER subtract, divide or percentage two numbers "
+                    "yourself; call this and report what it returns. Pass explicit "
+                    "dates on both sides whenever the comparison is about a "
+                    "particular year — omitting them takes the latest value on each "
+                    "side independently, which can silently compare different years. "
+                    "Check 'dates_aligned' in the result before describing it as a "
+                    "comparison."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "left_feature_id": {"type": "string"},
+                        "left_metric": {"type": "string", "enum": metric_keys},
+                        "right_feature_id": {"type": "string"},
+                        "right_metric": {"type": "string", "enum": metric_keys},
+                        "left_date": {
+                            "type": "string",
+                            "description": "ISO date. Omit to use the most recent value.",
+                        },
+                        "right_date": {
+                            "type": "string",
+                            "description": "ISO date. Omit to use the most recent value.",
+                        },
+                        "tolerance_days": {
+                            "type": "integer",
+                            "default": 31,
+                            "description": "How far from the requested date a value may be.",
+                        },
+                    },
+                    "required": [
+                        "left_feature_id", "left_metric",
+                        "right_feature_id", "right_metric",
+                    ],
+                },
+            },
+        },
+        {
+            "type": "function",
+            "function": {
                 "name": "compare_regions",
                 "description": "Compare one metric between two regions over the same time window.",
                 "parameters": {
@@ -339,7 +384,10 @@ def list_available_data(store: DataStore) -> dict[str, Any]:
             "Sources carry a status. 'official' means published by the Armenian "
             "Ministry of Environment and may be called measured; 'secondary' means "
             "modelled or crowd-sourced and must be called modelled, never measured.",
-            "Observation-point positions are derived, not an official gauge network.",
+            "The 'stations' layer is NOT a gauge network. Its positions are derived: "
+            "real settlements placed on real rivers, carrying ERA5-Land model estimates "
+            "for that position. Call them climate reference points, never gauges or "
+            "monitoring stations.",
             "Nothing in this dataset is simulated or synthetic.",
             "No water quality, abstraction, permit or industrial data exists in this dataset.",
         ],
@@ -419,6 +467,20 @@ def dispatch(
             metric=arguments.get("metric", "discharge_m3s"),
             start=arguments.get("start"),
             end=arguments.get("end"),
+            rank_by=arguments.get("rank_by", "mean"),
+            rank_descending=bool(arguments.get("rank_descending", True)),
+        )
+
+    if name == "compare_metrics":
+        return timeseries.compare_metrics(
+            store,
+            left_feature_id=arguments.get("left_feature_id", ""),
+            left_metric=arguments.get("left_metric", ""),
+            right_feature_id=arguments.get("right_feature_id", ""),
+            right_metric=arguments.get("right_metric", ""),
+            left_date=arguments.get("left_date"),
+            right_date=arguments.get("right_date"),
+            tolerance_days=int(arguments.get("tolerance_days", 31)),
         )
 
     if name == "compare_periods":
@@ -471,6 +533,11 @@ TRACE_FORMATTERS: dict[str, Callable[[dict[str, Any], dict[str, Any]], str]] = {
         f"{r.get('n_increases', 0)} increases, {r.get('n_not_comparable', 0)} not comparable"
     ),
     "compare_regions": lambda a, r: f"Compared {a.get('metric', 'a metric')} between two regions",
+    "compare_metrics": lambda a, r: (
+        f"Computed {a.get('left_metric', 'a value')} minus {a.get('right_metric', 'a value')}: "
+        + (f"{r.get('difference')} {r.get('unit', '')}".strip()
+           if r.get("comparable") else "not comparable")
+    ),
 }
 
 

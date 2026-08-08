@@ -101,6 +101,50 @@ def test_connected_features_are_reported_with_sources(store: DataStore):
     assert result["source_ids"]
 
 
+def test_lake_outlet_is_excluded_from_its_own_upstream_trace(seed_store: DataStore):
+    """Regression: the Hrazdan flows OUT of Sevan but appeared in its inflows.
+
+    A polygon is touched by both its inflows and its outlet; seeding from all
+    of them put the outlet in the lake's own "what drains into me" answer.
+    """
+    if not seed_store.by_layer.get("reaches"):
+        pytest.skip("reaches layer not built in this checkout")
+
+    sevan = next(f for f in seed_store.by_layer["lakes"] if "Sevan" in f.name)
+    hrazdan = next(f for f in seed_store.by_layer["rivers"] if f.name == "Hrazdan")
+    corridor = seed_store.metric_geometry(hrazdan.id).buffer(300)
+
+    def on_hrazdan(result: dict) -> int:
+        return sum(
+            1 for reach in result["reaches"]
+            if (geom := seed_store.metric_geometry(reach["id"])) is not None
+            and corridor.contains(geom)
+        )
+
+    upstream = network.trace_network(seed_store, sevan.id, "upstream", max_reaches=600)
+    assert on_hrazdan(upstream) == 0, "the outlet is still in the upstream trace"
+
+    downstream = network.trace_network(seed_store, sevan.id, "downstream", max_reaches=600)
+    assert on_hrazdan(downstream) > 0, "the outlet should be downstream of the lake"
+    assert len(downstream["start_reach_ids"]) < len(upstream["start_reach_ids"])
+
+
+def test_catchment_survives_outlet_exclusion(seed_store: DataStore):
+    """The outlet holds the total drained area, so excluding it from the walk
+    must not also drop it from the catchment figure."""
+    if not seed_store.by_layer.get("reaches"):
+        pytest.skip("reaches layer not built in this checkout")
+    sevan = next(f for f in seed_store.by_layer["lakes"] if "Sevan" in f.name)
+
+    upstream = network.trace_network(seed_store, sevan.id, "upstream", max_reaches=600)
+    downstream = network.trace_network(seed_store, sevan.id, "downstream", max_reaches=600)
+
+    # Published Sevan catchment is about 4,900 km2.
+    assert 4500 <= upstream["start_catchment_km2"] <= 5200
+    # Both directions describe the same basin, so both report the same area.
+    assert upstream["start_catchment_km2"] == downstream["start_catchment_km2"]
+
+
 def test_real_network_traces_lake_sevan_basin(seed_store: DataStore):
     """Against the committed data: Sevan's basin is a published ~4,900 km2."""
     if not seed_store.by_layer.get("reaches"):

@@ -12,7 +12,9 @@ export const LAYER_LABELS: Record<LayerName, string> = {
   rivers: 'Rivers',
   lakes: 'Lakes & ponds',
   reservoirs: 'Reservoirs',
-  stations: 'Observation points',
+  // Not gauges: derived positions carrying ERA5 model estimates. The label has
+  // to say so, because "observation point" implies an instrument.
+  stations: 'Climate reference points',
 };
 
 export const LAYER_COLORS: Record<LayerName, string> = {
@@ -76,7 +78,7 @@ export async function createMap(
       customAttribution:
         'Boundaries © geoBoundaries (CC BY) · Hydrography © OpenStreetMap contributors (ODbL) · '
         + 'Flow network © HydroSHEDS/HydroRIVERS · Precipitation ERA5-Land via Open-Meteo (CC BY) · '
-        + 'Observation points derived · Values modelled, not gauged',
+        + 'Climate reference locations derived · Values modelled, not gauged',
     }),
     'bottom-right',
   );

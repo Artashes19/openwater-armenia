@@ -6,6 +6,7 @@ answering Sevan questions with nothing, and no fixture would notice.
 """
 from __future__ import annotations
 
+import pandas as pd
 import pytest
 
 from openwater.datastore import DataStore
@@ -116,6 +117,28 @@ def test_sevan_levels_are_quoted_with_their_dates(seed_store: DataStore):
     assert points["2025-08-07"] == pytest.approx(1900.59, abs=0.01)
     assert points["2025-12-31"] == pytest.approx(1900.22, abs=0.01)
     assert points["2025-12-31"] < points["2025-08-07"], "the level fell over 2025"
+
+
+def test_current_year_figures_are_not_stamped_as_year_end(seed_store: DataStore):
+    """Regression: the cadastre's current-year column is year-to-date.
+
+    Stamping it 31 December made a partial figure read as a completed year.
+    """
+    if not _cadastre_present(seed_store):
+        pytest.skip("cadastre snapshot not built in this checkout")
+    from datetime import date
+
+    frame = seed_store.observations
+    official = frame[frame["status"] == "official"]
+    this_year = date.today().year
+
+    current = official[official["timestamp"].dt.year >= this_year]
+    for stamp in current["timestamp"].unique():
+        as_date = pd.Timestamp(stamp).date()
+        assert not (as_date.month == 12 and as_date.day == 31), (
+            f"{as_date} claims a completed year that has not finished"
+        )
+        assert as_date <= date.today(), f"{as_date} is in the future"
 
 
 def test_every_observation_file_uses_the_same_columns(seed_store: DataStore):

@@ -26,6 +26,7 @@ TRACE_MARKERS = {
     "features_in_region": "features in",
     "nearby_features": "proximity",
     "compare_periods": "compared two",
+    "compare_metrics": "computed",
     "aggregate_timeseries": "aggregated",
     "compare_regions": "between two regions",
     "trace_network": "traced",
@@ -96,8 +97,14 @@ def assert_expectations(question: dict, response: AgentResponse) -> None:
     for tool in expects.get("tools", []):
         assert TRACE_MARKERS[tool] in trace, f"{question['id']}: {tool} did not run — trace: {trace}"
 
+    # Numeric formatting is presentation, not correctness: ``1900.22`` and
+    # ``1,900.22`` are the same value. The old raw substring check rejected a
+    # correct live answer solely because it included a thousands separator.
+    mentionable_answer = answer.replace(",", "")
     for phrase in expects.get("must_mention", []):
-        assert phrase.lower() in answer, f"{question['id']}: answer never mentions '{phrase}'"
+        assert phrase.lower().replace(",", "") in mentionable_answer, (
+            f"{question['id']}: answer never mentions '{phrase}'"
+        )
 
     if expects.get("must_produce_map_action"):
         assert response.map_actions, f"{question['id']}: produced no map action"
@@ -110,7 +117,12 @@ def assert_expectations(question: dict, response: AgentResponse) -> None:
     assert "simulated" not in answer, f"{question['id']}: called real data simulated"
 
     if expects.get("must_state_limitations"):
-        assert len(response.limitations) >= 2, f"{question['id']}: limitations too thin"
+        # A model may express several caveats in one paragraph or split them
+        # across list items. Require substantive limitation text, not a
+        # particular presentation shape.
+        assert response.limitations and len(limitations.strip()) >= 40, (
+            f"{question['id']}: limitations too thin"
+        )
 
     if expects.get("must_caveat_proximity"):
         assert any(
@@ -122,10 +134,53 @@ def assert_expectations(question: dict, response: AgentResponse) -> None:
     assert not [w for w in response.warnings if "unknown source" in w.lower()], response.warnings
 
 
+def test_numeric_expectations_accept_thousands_separators():
+    question = {
+        "id": "formatted-number",
+        "expects": {"min_tool_calls": 1, "must_mention": ["1900", "1901"]},
+    }
+    response = AgentResponse(
+        answer="Lake Sevan was at 1,900.22 m against 1,901.29 m.",
+        limitations=["This comparison does not establish a cause."],
+        tool_call_count=1,
+    )
+
+    assert_expectations(question, response)
+
+
+def test_substantive_limitations_can_be_one_paragraph():
+    question = {
+        "id": "one-paragraph-limitations",
+        "expects": {"min_tool_calls": 1, "must_state_limitations": True},
+    }
+    response = AgentResponse(
+        answer="The comparison is available.",
+        limitations=[
+            "Only two dated readings are available, and these data cannot establish a cause."
+        ],
+        tool_call_count=1,
+    )
+
+    assert_expectations(question, response)
+
+
 @pytest.mark.skipif(not LIVE, reason="set OPENWATER_LIVE_AGENT=1 to call the model")
 @pytest.mark.parametrize("question", DEMO_QUESTIONS, ids=lambda q: q["id"])
 async def test_demo_question_end_to_end(question: dict, seed_store: DataStore):
     agent = DeepSeekAgent(seed_store)
     context = MapContext(region=DEMO_REGION, visible_layers=VISIBLE_LAYERS)
     response = await agent.ask(question["question"], context)
-    assert_expectations(question, response)
+    try:
+        assert_expectations(question, response)
+    except AssertionError as exc:
+        # Live failures are intermittent. Preserve the response context needed
+        # to distinguish a brittle assertion from a real agent defect without
+        # paying for another blind model run.
+        pytest.fail(
+            f"{exc}\n"
+            f"answer: {response.answer}\n"
+            f"limitations: {response.limitations}\n"
+            f"operations: {response.operations}\n"
+            f"warnings: {response.warnings}",
+            pytrace=False,
+        )

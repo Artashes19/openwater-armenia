@@ -23,10 +23,14 @@ let defaultMetric = 'discharge_m3s';
 async function boot(): Promise<void> {
   const health = await fetchHealth();
   defaultMetric = health.data.metrics[0] ?? 'discharge_m3s';
-  // "modelled", not "simulated": these are ERA5/GloFAS reanalysis values, which
-  // are real output about real conditions — just not gauge readings.
+  // Official and modelled values coexist, so the summary reports the split
+  // rather than labelling everything with whichever is more common.
+  const official = health.data.observations_by_status?.official ?? 0;
+  const provenance = official
+    ? `${health.data.observations.toLocaleString()} observations (${official.toLocaleString()} official)`
+    : `${health.data.observations.toLocaleString()} modelled observations`;
   $('#dataset-summary').textContent =
-    `${health.data.features} features · ${health.data.observations.toLocaleString()} modelled observations · ` +
+    `${health.data.features} features · ${provenance} · ` +
     `${health.data.time_range.start} to ${health.data.time_range.end}`;
 
   if (!health.agent.configured) {

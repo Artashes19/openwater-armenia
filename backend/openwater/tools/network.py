@@ -13,6 +13,7 @@ from __future__ import annotations
 from collections import deque
 from typing import Any, Sequence
 
+from shapely.geometry import Point
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
@@ -24,26 +25,71 @@ MAX_REACHES = 600
 CORRIDOR_M = 1000.0
 
 
-def _starting_reaches(store: DataStore, feature_id: str) -> tuple[list[str], str]:
-    """Resolve any feature to the reach(es) the walk should start from.
+def _filter_by_flow_direction(
+    store: DataStore,
+    reach_ids: list[str],
+    polygon: BaseGeometry,
+    direction: str,
+) -> list[str]:
+    """Keep only the reaches flowing the way the trace is going.
+
+    A lake is touched by its inflows AND its outlet. Seeding an upstream trace
+    from the outlet puts it in the lake's own "what drains into me" answer —
+    the Hrazdan, which flows OUT of Sevan, appeared in Sevan's upstream set.
+
+    HydroRIVERS digitises each reach in the direction of flow, so the last
+    vertex is the downstream end (verified against NEXT_DOWN across the whole
+    Armenian network). A reach whose downstream end is inside the polygon flows
+    in; one whose downstream end is outside flows out.
+    """
+    inflows, outflows = [], []
+    for reach_id in reach_ids:
+        geom = store.metric_geometry(reach_id)
+        if geom is None or geom.is_empty:
+            continue
+        coords = _last_coordinate(geom)
+        if coords is None:
+            continue
+        (inflows if polygon.contains(Point(coords)) else outflows).append(reach_id)
+
+    return inflows if direction == "upstream" else outflows
+
+
+def _last_coordinate(geom: BaseGeometry) -> tuple[float, float] | None:
+    if geom.geom_type == "LineString":
+        return geom.coords[-1]
+    if geom.geom_type == "MultiLineString" and not geom.is_empty:
+        return list(geom.geoms)[-1].coords[-1]
+    return None
+
+
+def _starting_reaches(
+    store: DataStore, feature_id: str, direction: str = "upstream"
+) -> tuple[list[str], list[str], str]:
+    """Resolve a feature to (walk seeds, all touching reaches, problem).
 
     A point sits on one reach. A polygon — a lake, reservoir or administrative
     area — is entered and left by many, so seeding from only the nearest one
     would trace a single tributary and badly understate the catchment.
+
+    The two lists differ on purpose. The seeds are direction-filtered so an
+    upstream trace does not walk out through the outlet. The full touching set
+    is kept because the catchment question ("how large an area drains here?")
+    is answered by the outlet, which the seeds deliberately exclude.
     """
     feature = store.feature(feature_id)
     if feature is None:
-        return [], f"Unknown feature '{feature_id}'."
+        return [], [], f"Unknown feature '{feature_id}'."
     if feature.layer == "reaches":
-        return [feature_id], ""
+        return [feature_id], [feature_id], ""
 
     origin = store.metric_geometry(feature_id)
     if origin is None:
-        return [], f"Feature '{feature_id}' has no geometry."
+        return [], [], f"Feature '{feature_id}' has no geometry."
 
     reaches = store.by_layer.get("reaches", [])
     if not reaches:
-        return [], "No river network is loaded, so connectivity cannot be computed."
+        return [], [], "No river network is loaded, so connectivity cannot be computed."
 
     if origin.geom_type in {"Polygon", "MultiPolygon"}:
         touching = [
@@ -51,7 +97,10 @@ def _starting_reaches(store: DataStore, feature_id: str) -> tuple[list[str], str
             if (geom := store.metric_geometry(reach.id)) is not None and origin.intersects(geom)
         ]
         if touching:
-            return touching, ""
+            directed = _filter_by_flow_direction(store, touching, origin, direction)
+            # If every touching reach points the same way, keep them all rather
+            # than returning nothing.
+            return (directed or touching), touching, ""
         # Fall through to nearest-reach for a polygon the network misses.
 
     best_id, best_distance = None, float("inf")
@@ -64,11 +113,11 @@ def _starting_reaches(store: DataStore, feature_id: str) -> tuple[list[str], str
             best_distance, best_id = distance, reach.id
 
     if best_id is None or best_distance > 5000:
-        return [], (
+        return [], [], (
             f"'{feature.name}' is {best_distance/1000:.1f} km from the nearest mapped "
             "reach, too far to place it on the river network."
         )
-    return [best_id], ""
+    return [best_id], [best_id], ""
 
 
 def trace_network(
@@ -82,7 +131,7 @@ def trace_network(
     max_reaches = max(1, min(int(max_reaches), MAX_REACHES))
     direction = direction if direction in {"upstream", "downstream"} else "upstream"
 
-    start_ids, problem = _starting_reaches(store, feature_id)
+    start_ids, touching_ids, problem = _starting_reaches(store, feature_id, direction)
     if not start_ids:
         return {
             "operation": "trace_network",
@@ -155,16 +204,17 @@ def trace_network(
     if truncated:
         notes.append(f"Walk stopped at the {max_reaches}-reach limit; there is more network beyond.")
 
-    # For a polygon seeded from many reaches, the meaningful catchment is the
-    # largest of them — the trunk entering it — not their sum, which would
-    # double-count nested sub-catchments.
-    start_features = [store.feature(rid) for rid in start_ids]
+    # Catchment comes from every touching reach, not just the walk seeds. The
+    # outlet holds the total drained area and is excluded from an upstream
+    # walk, so using seeds alone would understate a lake's catchment. Take the
+    # largest rather than the sum, which would double-count nested basins.
+    catchment_features = [store.feature(rid) for rid in touching_ids]
     catchments = [
-        f.properties.get("catchment_km2") for f in start_features
+        f.properties.get("catchment_km2") for f in catchment_features
         if f is not None and f.properties.get("catchment_km2") is not None
     ]
     discharges = [
-        f.properties.get("discharge_avg_m3s") for f in start_features
+        f.properties.get("discharge_avg_m3s") for f in catchment_features
         if f is not None and f.properties.get("discharge_avg_m3s") is not None
     ]
 

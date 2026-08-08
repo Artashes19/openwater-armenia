@@ -234,6 +234,18 @@ textarea:focus { outline: none; border-color: var(--accent); }
 
 .warnings ul { margin: 4px 0 0; padding-left: 16px; }
 
+.provenance-notice {
+  background: rgba(240, 166, 58, 0.09);
+  border-left: 3px solid var(--warn);
+  border-radius: 3px;
+  padding: 6px 8px;
+  margin: 7px 0;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.provenance-notice strong { color: var(--warn); }
+
 .notice {
   background: rgba(74, 163, 223, 0.1);
   border: 1px solid rgba(74, 163, 223, 0.35);

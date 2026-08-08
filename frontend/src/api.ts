@@ -14,6 +14,7 @@ export interface Health {
     features: number;
     by_layer: Record<string, number>;
     observations: number;
+    observations_by_status?: Record<string, number>;
     sources: number;
     metrics: string[];
     time_range: { start: string | null; end: string | null };

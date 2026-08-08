@@ -41,7 +41,7 @@
   },
   {
     "id": "src-derived-stations",
-    "name": "Derived river observation points",
+    "name": "Derived climate reference locations",
     "organization": "OpenWater Armenia (this project)",
     "url": "https://github.com/openwater-armenia/hackathon-mvp#derived-stations",
     "retrieved_at": "2026-08-08",

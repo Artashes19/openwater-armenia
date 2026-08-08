@@ -117,6 +117,16 @@ export function renderFeatureDetails(
 
   const source = sources[feature.source_id as string];
 
+  // A derived location must announce itself here, not only in the source
+  // catalogue — this panel is where someone decides whether to trust a value.
+  const derivedNotice = feature.kind === 'station'
+    ? `<div class="provenance-notice">
+         <strong>Not an official monitoring gauge.</strong>
+         Location status: derived — a real settlement placed on the nearest real river.
+         Values here are ERA5-Land model estimates for this position, not instrument readings.
+       </div>`
+    : '';
+
   return `
     <div class="feature-title">
       <strong>${escapeHtml(feature.name)}</strong>
@@ -124,6 +134,7 @@ export function renderFeatureDetails(
     </div>
     <div class="muted small">${escapeHtml(feature.kind)} · <code>${escapeHtml(feature.id)}</code></div>
     ${source ? `<div class="small">${renderSourceBadge(source.status)} ${escapeHtml(source.name)}</div>` : ''}
+    ${derivedNotice}
     <table class="props">${rows}</table>
     <div id="feature-chart"></div>`;
 }
