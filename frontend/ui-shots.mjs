@@ -1,0 +1,27 @@
+import { chromium } from 'playwright';
+const out = process.argv[2];
+const browser = await chromium.launch({ args: ['--use-gl=swiftshader','--enable-unsafe-swiftshader','--no-sandbox'] });
+const page = await browser.newPage({ viewport: { width: 1500, height: 900 } });
+const errs = []; page.on('pageerror', e => errs.push(String(e).slice(0,140)));
+page.on('console', m => { if (m.type() === 'error') errs.push(m.text().slice(0,140)); });
+let tiles = 0;
+page.on('response', r => { if (r.url().includes('tile.openstreetmap.org')) tiles++; });
+await page.goto('http://127.0.0.1:8000/', { waitUntil: 'networkidle' });
+await page.waitForFunction(() => !document.querySelector('#dataset-summary')?.textContent?.includes('loading'), { timeout: 30000 });
+await page.waitForTimeout(7000);
+console.log('OSM tiles loaded    :', tiles);
+const toggles = await page.$$eval('input[data-layer]', e => e.map(x => x.dataset.layer));
+console.log('layer toggles       :', toggles.join(', '));
+console.log('admin toggle removed:', !toggles.includes('admin'));
+console.log('draw buttons        :', (await page.$$eval('[data-draw]', e => e.map(x => x.dataset.draw))).join(', '));
+await page.screenshot({ path: `${out}/ui-1-basemap.png` });
+await page.click('input[data-layer="groundwater"]'); await page.waitForTimeout(6000);
+await page.screenshot({ path: `${out}/ui-2-groundwater.png` });
+await page.click('input[data-layer="groundwater"]'); await page.waitForTimeout(500);
+await page.click('input[data-layer="reaches"]'); await page.waitForTimeout(4000);
+await page.mouse.move(750, 450);
+for (let i = 0; i < 6; i++) { await page.mouse.wheel(0, -400); await page.waitForTimeout(800); }
+await page.waitForTimeout(5000);
+await page.screenshot({ path: `${out}/ui-3-arrows.png` });
+console.log('console errors      :', errs.length ? errs.slice(0,4) : 'none');
+await browser.close();

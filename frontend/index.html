@@ -16,21 +16,12 @@
         <section class="panel">
           <h2>Layers</h2>
           <div id="layer-controls"></div>
-          <label class="checkbox basemap-toggle">
-            <input type="checkbox" id="basemap-toggle" />
-            <span>Street basemap <em class="muted">(needs internet)</em></span>
-          </label>
         </section>
 
         <section class="panel">
           <h2>Select a region</h2>
           <div id="draw-controls" class="button-row">
-            <button data-draw="polygon">Polygon</button>
             <button data-draw="rectangle">Rectangle</button>
-            <button data-draw="circle">Circle</button>
-          </div>
-          <div class="button-row">
-            <button data-draw="viewport" class="secondary">Use current view</button>
             <button data-draw="clear" class="secondary">Clear</button>
           </div>
           <p id="draw-hint" class="hint"></p>
@@ -45,9 +36,16 @@
 
       <main id="map"></main>
 
+      <button id="chat-open" type="button" title="Open chat" aria-label="Open chat">Ask the map</button>
+
       <aside id="sidebar-right">
+        <div id="chat-bar">
+          <span class="chat-title">Ask the map</span>
+          <button id="chat-pin" type="button" class="icon-button" title="Unpin — let the chat float over the map" aria-pressed="true">Pinned</button>
+          <button id="chat-close" type="button" class="icon-button" title="Close chat" aria-label="Close chat">&times;</button>
+        </div>
+
         <section class="panel">
-          <h2>Ask the map</h2>
           <textarea id="question" rows="3" placeholder="e.g. What rivers and stations are inside this area?"></textarea>
           <div class="button-row">
             <button id="ask-button">Ask</button>

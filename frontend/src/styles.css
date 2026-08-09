@@ -264,3 +264,85 @@ table.props td { padding: 2px 0; word-break: break-word; }
 /* MapLibre chrome tuned to the dark palette. */
 .maplibregl-ctrl-attrib { font-size: 10px; max-width: 60vw; }
 .maplibregl-ctrl-attrib.maplibregl-compact { background: rgba(19, 28, 39, 0.9); }
+
+/* -- chat panel states ----------------------------------------------------
+   Pinned is the default: the panel is a grid column and the map is narrower.
+   Floating drops it out of the grid flow so the map gets the full width and
+   the chat overlays it. Closed hides it and shows the reopen button. */
+#chat-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel, #131b26);
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
+#chat-bar .chat-title {
+  flex: 1;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.icon-button {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: inherit;
+  border-radius: 6px;
+  padding: 2px 8px;
+  font-size: 12px;
+  line-height: 1.6;
+  cursor: pointer;
+}
+
+.icon-button:hover { background: rgba(255, 255, 255, 0.08); }
+.icon-button[aria-pressed="true"] { border-color: #4aa3df; color: #9ccdf0; }
+
+#chat-open {
+  display: none;
+  position: absolute;
+  top: 58px;
+  right: 16px;
+  z-index: 5;
+  padding: 7px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: #1b2634;
+  color: #dce6f2;
+  font-size: 13px;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+}
+
+#chat-open.visible { display: block; }
+#chat-open:hover { background: #24344a; }
+
+/* Closed: collapse the third column entirely. */
+#app.chat-closed {
+  grid-template-columns: 280px 1fr 0;
+}
+#app.chat-closed #sidebar-right { display: none; }
+
+/* Floating: the map spans the full remaining width and the chat sits on top. */
+#app.chat-floating {
+  grid-template-columns: 280px 1fr 0;
+}
+
+#app.chat-floating #sidebar-right {
+  position: absolute;
+  top: 58px;
+  right: 16px;
+  bottom: 16px;
+  width: 380px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.55);
+  background: var(--bg, #0e1621);
+  z-index: 4;
+}
+
+#app.chat-floating.chat-closed #sidebar-right { display: none; }

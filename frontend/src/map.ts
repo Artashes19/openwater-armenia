@@ -20,17 +20,20 @@ export const LAYER_LABELS: Record<LayerName, string> = {
   gauges: 'Weather stations (measured)',
 };
 
+// Tuned for the OpenStreetMap basemap, which is light. The previous palette was
+// built for a flat dark background: pale cyan reaches and pale yellow gauges
+// simply vanished once real terrain was underneath.
 export const LAYER_COLORS: Record<LayerName, string> = {
-  admin: '#8fa3bf',
-  districts: '#b08fd0',
+  admin: '#37485f',
+  districts: '#7c3aed',
   groundwater: '#9a7b4f',
-  reaches: '#6fd4ff',
-  rivers: '#4aa3df',
-  lakes: '#2f7fd1',
-  reservoirs: '#27c2b0',
-  utilities: '#e2657f',
-  stations: '#f0a63a',
-  gauges: '#f5e05a',
+  reaches: '#0369a1',
+  rivers: '#1d4ed8',
+  lakes: '#1e40af',
+  reservoirs: '#0f766e',
+  utilities: '#be123c',
+  stations: '#c2410c',
+  gauges: '#a16207',
 };
 
 // The flow network is dense and unnamed, so it starts hidden; the named OSM
@@ -43,19 +46,64 @@ export const DEFAULT_HIDDEN: LayerName[] = [
 
 const ARMENIA_BOUNDS: [number, number, number, number] = [43.4, 38.8, 46.7, 41.4];
 
-// A basemap is an external dependency, so the default style is fully
-// self-contained: a flat background plus our own administrative polygons.
-// The street basemap is opt-in from the sidebar.
-// No `glyphs` key at all: MapLibre validates it as a string when present, and
-// an explicit `undefined` fails that check and aborts the whole style load.
-// Nothing here renders text labels, so the field is genuinely not needed.
+// No `glyphs` key anywhere in the style: MapLibre validates it as a string when
+// present, and an explicit `undefined` fails that check and aborts the whole
+// style load. Nothing here renders text labels, so it is genuinely not needed —
+// the flow arrows are an icon image for exactly this reason.
+//
+// OpenStreetMap raster is the base. It is an external dependency and the map
+// will not draw terrain without a network, but a flat black country was worse:
+// nothing on it could be located against a real place.
+const BASEMAP_SOURCE = 'osm-raster';
+
 const BASE_STYLE: StyleSpecification = {
   version: 8,
-  sources: {},
-  layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#0e1621' } }],
+  sources: {
+    [BASEMAP_SOURCE]: {
+      type: 'raster',
+      tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
+      tileSize: 256,
+      maxzoom: 19,
+      attribution: '© OpenStreetMap contributors',
+    },
+  },
+  layers: [
+    // A pale backdrop shows through while tiles load, so the map never flashes
+    // black before OSM arrives.
+    { id: 'background', type: 'background', paint: { 'background-color': '#eef1f4' } },
+    { id: BASEMAP_SOURCE, type: 'raster', source: BASEMAP_SOURCE },
+  ],
 };
 
-const BASEMAP_SOURCE = 'osm-raster';
+/** A downstream chevron, drawn at runtime.
+ *
+ * The style carries no `glyphs` URL — adding one would mean depending on a font
+ * server, and a bad value aborts the whole style load. Icons need no glyphs, so
+ * the arrow is generated as image data instead of set as a text character.
+ */
+function flowArrowImage(size = 24): ImageData {
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  // White on a dark outline. The arrow sits ON the reach line, which is dark
+  // blue, so a dark arrow disappears into it — the chevron has to be the
+  // lighter of the two.
+  ctx.fillStyle = '#ffffff';
+  ctx.strokeStyle = '#0b2f4a';
+  ctx.lineWidth = size * 0.11;
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  // Points along +x, which is the direction the line is digitised in.
+  ctx.moveTo(size * 0.16, size * 0.18);
+  ctx.lineTo(size * 0.88, size * 0.5);
+  ctx.lineTo(size * 0.16, size * 0.82);
+  ctx.lineTo(size * 0.34, size * 0.5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  return ctx.getImageData(0, 0, size, size);
+}
 
 export interface MapHandles {
   map: MapLibreMap;
@@ -87,9 +135,10 @@ export async function createMap(
   map.addControl(
     new maplibregl.AttributionControl({
       customAttribution:
-        'Boundaries © geoBoundaries (CC BY) · Hydrography © OpenStreetMap contributors (ODbL) · '
-        + 'Flow network © HydroSHEDS/HydroRIVERS · Precipitation ERA5-Land via Open-Meteo (CC BY) · '
-        + 'Observation points derived · Values modelled, not gauged',
+        'Basemap © OpenStreetMap contributors · Boundaries © geoBoundaries (CC BY) · '
+        + 'Hydrography © OpenStreetMap (ODbL) · Flow network © HydroSHEDS/HydroRIVERS · '
+        + 'Weather stations © NOAA GHCN · Rainfall © CHIRPS/WFP (CC BY) · '
+        + 'Yerevan infrastructure © Yerevan Municipality · Groundwater © UNEP/GRID-Geneva',
     }),
     'bottom-right',
   );
@@ -155,13 +204,18 @@ export async function createMap(
   map.addSource('highlight', { type: 'geojson', data: empty });
   map.addSource('result', { type: 'geojson', data: empty });
 
+  if (!map.hasImage('flow-arrow')) {
+    map.addImage('flow-arrow', flowArrowImage(), { pixelRatio: 2 });
+  }
+
   addDataLayers(map);
   addOverlayLayers(map);
 
   const interactive = [
-    'admin-fill', 'districts-fill', 'groundwater-fill', 'reaches-line',
-    'rivers-line', 'lakes-fill', 'reservoirs-fill', 'utilities-fill',
-    'utilities-line', 'utilities-circle', 'stations-circle', 'gauges-circle',
+    'admin-fill', 'districts-fill', 'groundwater-fill', 'groundwater-line',
+    'reaches-line', 'rivers-line', 'lakes-fill', 'reservoirs-fill',
+    'utilities-fill', 'utilities-line', 'utilities-circle',
+    'stations-circle', 'gauges-circle',
   ];
 
   map.on('click', (event) => {
@@ -242,18 +296,8 @@ export async function createMap(
     },
 
     setBasemap(enabled) {
-      if (enabled && !map.getSource(BASEMAP_SOURCE)) {
-        map.addSource(BASEMAP_SOURCE, {
-          type: 'raster',
-          tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
-          tileSize: 256,
-          attribution: '© OpenStreetMap contributors',
-        });
-        map.addLayer(
-          { id: BASEMAP_SOURCE, type: 'raster', source: BASEMAP_SOURCE, paint: { 'raster-opacity': 0.55 } },
-          'admin-fill',
-        );
-      } else if (map.getLayer(BASEMAP_SOURCE)) {
+      // The basemap ships in the base style now, so this only hides it.
+      if (map.getLayer(BASEMAP_SOURCE)) {
         map.setLayoutProperty(BASEMAP_SOURCE, 'visibility', enabled ? 'visible' : 'none');
       }
     },
@@ -277,7 +321,7 @@ function layerIdsFor(layer: LayerName): string[] {
     case 'admin':
       return ['admin-fill', 'admin-line'];
     case 'reaches':
-      return ['reaches-line'];
+      return ['reaches-line', 'reaches-arrow'];
     case 'rivers':
       return ['rivers-line'];
     case 'lakes':
@@ -291,25 +335,28 @@ function layerIdsFor(layer: LayerName): string[] {
     case 'groundwater':
       return ['groundwater-fill', 'groundwater-line'];
     case 'utilities':
-      return ['utilities-fill', 'utilities-line', 'utilities-circle'];
+      return ['utilities-fill', 'utilities-area-line', 'utilities-line', 'utilities-circle'];
     case 'districts':
       return ['districts-fill', 'districts-line'];
   }
 }
 
 function addDataLayers(map: MapLibreMap): void {
+  // Transparent, not filled. This layer used to paint every marz near-opaque
+  // dark, which hid the basemap underneath — the country read as a black
+  // silhouette. It stays clickable, which is why the fill exists at all.
   map.addLayer({
     id: 'admin-fill',
     type: 'fill',
     source: 'admin',
     filter: ['==', ['get', 'admin_level'], 'marz'],
-    paint: { 'fill-color': '#16212f', 'fill-opacity': 0.85 },
+    paint: { 'fill-color': '#ffffff', 'fill-opacity': 0.01 },
   });
   map.addLayer({
     id: 'admin-line',
     type: 'line',
     source: 'admin',
-    paint: { 'line-color': LAYER_COLORS.admin, 'line-width': 0.8, 'line-opacity': 0.7 },
+    paint: { 'line-color': '#37485f', 'line-width': 1.1, 'line-opacity': 0.65 },
   });
 
   // Width encodes real modelled discharge, so the trunk network reads at a
@@ -323,13 +370,36 @@ function addDataLayers(map: MapLibreMap): void {
       'line-color': LAYER_COLORS.reaches,
       'line-width': [
         'interpolate', ['linear'], ['get', 'discharge_avg_m3s'],
-        0, 0.4,
-        1, 1.2,
-        10, 2.6,
-        50, 4.5,
-        100, 6,
+        0, 1.2,
+        1, 2.0,
+        10, 3.4,
+        50, 5.2,
+        100, 7,
       ],
-      'line-opacity': 0.75,
+      'line-opacity': 0.9,
+    },
+  });
+
+  // Flow direction. HydroRIVERS digitises every reach downstream — verified
+  // against NEXT_DOWN, 378 reaches agreeing and none disagreeing — so an icon
+  // laid along the line points the way the water actually goes. Arrows only
+  // appear once zoomed in enough to tell them apart.
+  map.addLayer({
+    id: 'reaches-arrow',
+    type: 'symbol',
+    source: 'reaches',
+    minzoom: 6.5,
+    layout: {
+      visibility: 'none',
+      'symbol-placement': 'line',
+      'symbol-spacing': 70,
+      'icon-image': 'flow-arrow',
+      'icon-size': ['interpolate', ['linear'], ['zoom'], 7, 0.45, 11, 0.8, 15, 1.1],
+      'icon-allow-overlap': false,
+      'icon-ignore-placement': false,
+      // Rotate with the map, not the screen, so arrows follow the channel.
+      'icon-rotation-alignment': 'map',
+      'icon-pitch-alignment': 'map',
     },
   });
 
@@ -340,8 +410,8 @@ function addDataLayers(map: MapLibreMap): void {
     paint: {
       'line-color': LAYER_COLORS.rivers,
       // Thicker at higher zoom so the network stays readable when zoomed out.
-      'line-width': ['interpolate', ['linear'], ['zoom'], 6, 0.6, 10, 1.8, 14, 3.5],
-      'line-opacity': 0.9,
+      'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1.0, 10, 2.4, 14, 4.2],
+      'line-opacity': 0.95,
     },
   });
 
@@ -355,7 +425,7 @@ function addDataLayers(map: MapLibreMap): void {
     id: 'lakes-line',
     type: 'line',
     source: 'lakes',
-    paint: { 'line-color': '#7fc4ff', 'line-width': 0.6 },
+    paint: { 'line-color': '#1e3a8a', 'line-width': 1.1 },
   });
 
   map.addLayer({
@@ -368,25 +438,51 @@ function addDataLayers(map: MapLibreMap): void {
     id: 'reservoirs-line',
     type: 'line',
     source: 'reservoirs',
-    paint: { 'line-color': '#7ff0e2', 'line-width': 0.8 },
+    paint: { 'line-color': '#0f766e', 'line-width': 1.3 },
   });
 
-  // Subsurface goes underneath the surface water it sits below. Aquifers are
-  // polygons; the zone features are fault and boundary lines, hence both.
+  // The national aquifer polygons are a geological map: 204 units tiling 98.8%
+  // of Armenia wall to wall. Filling them painted the entire country one
+  // colour, which said nothing — every point is over some aquifer. Only their
+  // OUTLINES are drawn, so the layer shows where units divide.
+  //
+  // The localised features are the ones worth filling: Yerevan's shallow
+  // groundwater bands, which cover a small part of one city.
   map.addLayer({
     id: 'groundwater-fill',
     type: 'fill',
     source: 'groundwater',
     layout: { visibility: 'none' },
-    filter: ['!=', ['get', 'subtype'], 'zone'],
-    paint: { 'fill-color': LAYER_COLORS.groundwater, 'fill-opacity': 0.28 },
+    filter: ['==', ['get', 'subtype'], 'shallow_zone'],
+    paint: { 'fill-color': '#2f8f6f', 'fill-opacity': 0.4 },
   });
   map.addLayer({
     id: 'groundwater-line',
     type: 'line',
     source: 'groundwater',
     layout: { visibility: 'none' },
-    paint: { 'line-color': LAYER_COLORS.groundwater, 'line-width': 0.7, 'line-opacity': 0.85 },
+    paint: {
+      // Fault and mineral-water discharge zones are the actual groundwater
+      // features, so they read strongly; aquifer unit boundaries stay faint.
+      'line-color': [
+        'match', ['get', 'subtype'],
+        'zone', '#c2410c',
+        'shallow_zone', '#2f8f6f',
+        /* aquifer */ '#9a7b4f',
+      ],
+      'line-width': [
+        'match', ['get', 'subtype'],
+        'zone', 2.0,
+        'shallow_zone', 1.0,
+        0.6,
+      ],
+      'line-opacity': [
+        'match', ['get', 'subtype'],
+        'zone', 0.95,
+        'shallow_zone', 0.9,
+        0.45,
+      ],
+    },
   });
 
   map.addLayer({
@@ -404,24 +500,70 @@ function addDataLayers(map: MapLibreMap): void {
     paint: { 'line-color': LAYER_COLORS.districts, 'line-width': 1.1, 'line-opacity': 0.9 },
   });
 
-  // Utilities mix polygons (reservoirs, unsewered areas), lines (mains,
-  // sewers) and points (fountains), so all three paint types are needed.
+  // 743 of the 1,862 utility features are pipes — mains, conduits, sewers and
+  // storm drains. They were being buried under 177 area polygons drawn in one
+  // flat pink at 0.35 opacity, which is what read as "pink rectangles". The
+  // areas are now outlines with only a wash of fill, and the pipes are drawn
+  // above them, coloured by what they carry.
   map.addLayer({
     id: 'utilities-fill',
     type: 'fill',
     source: 'utilities',
     layout: { visibility: 'none' },
-    paint: { 'fill-color': LAYER_COLORS.utilities, 'fill-opacity': 0.35 },
+    filter: ['in', ['get', 'subtype'],
+      ['literal', ['water_land', 'water_source', 'unsewered_area', 'protected_gorge']]],
+    paint: {
+      'fill-color': [
+        'match', ['get', 'subtype'],
+        'unsewered_area', '#b91c1c',
+        'water_source', '#2563eb',
+        'protected_gorge', '#15803d',
+        /* water_land */ '#0ea5e9',
+      ],
+      'fill-opacity': 0.14,
+    },
+  });
+  map.addLayer({
+    id: 'utilities-area-line',
+    type: 'line',
+    source: 'utilities',
+    layout: { visibility: 'none' },
+    filter: ['in', ['get', 'subtype'],
+      ['literal', ['water_land', 'water_source', 'unsewered_area', 'protected_gorge']]],
+    paint: {
+      'line-color': [
+        'match', ['get', 'subtype'],
+        'unsewered_area', '#b91c1c',
+        'water_source', '#2563eb',
+        'protected_gorge', '#15803d',
+        '#0ea5e9',
+      ],
+      'line-width': 1.2,
+      'line-opacity': 0.85,
+      'line-dasharray': [3, 2],
+    },
   });
   map.addLayer({
     id: 'utilities-line',
     type: 'line',
     source: 'utilities',
-    layout: { visibility: 'none' },
+    layout: { visibility: 'none', 'line-cap': 'round', 'line-join': 'round' },
+    filter: ['in', ['get', 'subtype'],
+      ['literal', ['water_main', 'water_conduit', 'sewer', 'sewer_connected',
+        'sewer_unconnected', 'storm_drain', 'irrigation_source']]],
     paint: {
-      'line-color': LAYER_COLORS.utilities,
-      'line-width': ['interpolate', ['linear'], ['zoom'], 10, 0.8, 14, 2.4],
-      'line-opacity': 0.9,
+      'line-color': [
+        'match', ['get', 'subtype'],
+        'water_main', '#1d4ed8',
+        'water_conduit', '#0891b2',
+        'sewer', '#92400e',
+        'sewer_connected', '#65a30d',
+        'sewer_unconnected', '#dc2626',
+        'storm_drain', '#6b7280',
+        /* irrigation_source */ '#16a34a',
+      ],
+      'line-width': ['interpolate', ['linear'], ['zoom'], 9, 1.2, 12, 2.6, 15, 4.5],
+      'line-opacity': 0.95,
     },
   });
   map.addLayer({
@@ -433,7 +575,7 @@ function addDataLayers(map: MapLibreMap): void {
     paint: {
       'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 2, 14, 4.5],
       'circle-color': LAYER_COLORS.utilities,
-      'circle-stroke-color': '#2b0d13',
+      'circle-stroke-color': '#ffffff',
       'circle-stroke-width': 0.6,
     },
   });
@@ -445,7 +587,7 @@ function addDataLayers(map: MapLibreMap): void {
     paint: {
       'circle-radius': ['interpolate', ['linear'], ['zoom'], 6, 3, 10, 5.5, 14, 8],
       'circle-color': LAYER_COLORS.stations,
-      'circle-stroke-color': '#1a1005',
+      'circle-stroke-color': '#ffffff',
       'circle-stroke-width': 1,
     },
   });
@@ -460,8 +602,8 @@ function addDataLayers(map: MapLibreMap): void {
     paint: {
       'circle-radius': ['interpolate', ['linear'], ['zoom'], 6, 3.5, 10, 6.5, 14, 9],
       'circle-color': LAYER_COLORS.gauges,
-      'circle-opacity': ['case', ['get', 'active'], 0.95, 0.35],
-      'circle-stroke-color': '#2b2405',
+      'circle-opacity': ['case', ['get', 'active'], 1, 0.4],
+      'circle-stroke-color': '#ffffff',
       'circle-stroke-width': 1.2,
     },
   });

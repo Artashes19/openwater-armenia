@@ -2,7 +2,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import './styles.css';
 
 import { ask, fetchDemo, fetchFeature, fetchHealth, fetchObservations, fetchSources } from './api';
-import { boundsToPolygon, createDrawController, type DrawMode } from './draw';
+import { createDrawController, type DrawMode } from './draw';
 import { createMap, LAYER_LABELS, LAYER_ORDER, LAYER_COLORS, type MapHandles } from './map';
 import { escapeHtml, renderAnswer, renderFeatureDetails, renderObservationChart } from './panels';
 import type { AgentResponse, DemoQuestion, LayerName, MapContext, Source } from './types';
@@ -40,9 +40,7 @@ async function boot(): Promise<void> {
   buildDrawControls();
   await buildDemoQuestions();
 
-  $('#basemap-toggle').addEventListener('change', (event) => {
-    handles.setBasemap((event.target as HTMLInputElement).checked);
-  });
+  buildChatControls();
 
   $('#ask-button').addEventListener('click', () => void onAsk());
   $('#question').addEventListener('keydown', (event) => {
@@ -56,7 +54,9 @@ async function boot(): Promise<void> {
 // -- layers -----------------------------------------------------------------
 function buildLayerControls(): void {
   const container = $('#layer-controls');
-  container.innerHTML = LAYER_ORDER.map(
+  // 'admin' has no toggle: its marz outlines are context rather than a dataset
+  // to switch on and off, and the OSM basemap already carries place names.
+  container.innerHTML = LAYER_ORDER.filter((layer) => layer !== 'admin').map(
     (layer) => `
       <label class="checkbox">
         <input type="checkbox" data-layer="${layer}" ${handles.isLayerVisible(layer) ? 'checked' : ''} />
@@ -77,6 +77,43 @@ function syncLayerCheckbox(layer: LayerName, visible: boolean): void {
   if (input) input.checked = visible;
 }
 
+// -- chat panel -------------------------------------------------------------
+// Three states, because the panel competes with the map for width:
+//   pinned    docked in the grid, map narrower  (default)
+//   floating  overlays the map, map full width
+//   closed    hidden, reopened from the button over the map
+function buildChatControls(): void {
+  const app = $('#app');
+  const openButton = $('#chat-open');
+  const pinButton = $('#chat-pin');
+
+  const setOpen = (open: boolean) => {
+    app.classList.toggle('chat-closed', !open);
+    openButton.classList.toggle('visible', !open);
+    // The map keeps its own size, so it has to be told the box changed.
+    setTimeout(() => handles.map.resize(), 220);
+  };
+
+  const setPinned = (pinned: boolean) => {
+    app.classList.toggle('chat-floating', !pinned);
+    pinButton.textContent = pinned ? 'Pinned' : 'Floating';
+    pinButton.setAttribute('aria-pressed', String(pinned));
+    pinButton.title = pinned
+      ? 'Unpin — let the chat float over the map'
+      : 'Pin — dock the chat beside the map';
+    setTimeout(() => handles.map.resize(), 220);
+  };
+
+  $('#chat-close').addEventListener('click', () => setOpen(false));
+  openButton.addEventListener('click', () => setOpen(true));
+  pinButton.addEventListener('click', () => {
+    setPinned(app.classList.contains('chat-floating'));
+  });
+
+  setPinned(true);
+  setOpen(true);
+}
+
 // -- region -----------------------------------------------------------------
 function buildDrawControls(): void {
   const controller = createDrawController(
@@ -95,20 +132,11 @@ function buildDrawControls(): void {
 
   document.querySelectorAll<HTMLButtonElement>('[data-draw]').forEach((button) => {
     button.addEventListener('click', () => {
-      const action = button.dataset.draw as DrawMode | 'viewport' | 'clear';
+      const action = button.dataset.draw as DrawMode | 'clear';
       if (action === 'clear') {
         controller.clear();
         handles.setHighlight([]);
         handles.setResultLayer('', null);
-        syncDrawButtons(null);
-        return;
-      }
-      if (action === 'viewport') {
-        controller.setMode(null);
-        region = boundsToPolygon(handles.viewport());
-        regionOrigin = 'viewport';
-        handles.setRegion(region);
-        updateRegionStatus();
         syncDrawButtons(null);
         return;
       }
