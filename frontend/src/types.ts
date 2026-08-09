@@ -86,9 +86,9 @@ export interface ScenarioMarz {
   rainfall_mm: number | null;
   supply_mcm: number | null;
   population: number;
-  municipal_demand_mcm: number | null;
-  industrial_demand_mcm: number | null;
   demand_mcm: number | null;
+  agriculture_share_pct: number | null;
+  transit_loss_pct: number | null;
   demand_supply_ratio: number | null;
   stress_index: number | null;
 }

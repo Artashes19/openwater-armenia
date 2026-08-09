@@ -178,5 +178,15 @@
     "status": "secondary",
     "license": "ODbL 1.0",
     "notes": "1068 inhabited places: 3 citys, 32 hamlets, 45 towns, 988 villages. Positions are the OSM place node — a single point for the settlement, NOT its built-up boundary, so 'inside this village' means 'at this point'. Each is spatially joined to the marz polygon containing it, so a settlement can be resolved to its province without name matching. Names come from OSM's name:en where present and the Armenian name otherwise; a handful of places near the border fall outside every marz polygon because boundary and point come from different sources. Crowd-sourced: coverage of small hamlets is good but not guaranteed complete, and population tags are sparse."
+  },
+  {
+    "id": "src-armstat-water",
+    "name": "Armstat — water abstraction, use and discharge by marz",
+    "organization": "Statistical Committee of the Republic of Armenia",
+    "url": "https://armstat.am/en/?nid=82&id=2696",
+    "retrieved_at": "2026-08-09",
+    "status": "official",
+    "license": "Public sector information, Republic of Armenia",
+    "notes": "Official national statistics, per marz, from 'Marzes of the Republic of Armenia and Yerevan city in figures, 2024', NATURE SPHERE chapter. Abstraction, consumption, transit losses and wastewater discharge run 2021-2023; the split by purpose runs 2019-2023. Units are million cubic metres. This is REPORTED use, collected from water users by the statistical committee — not metered abstraction, and not the same as the licensed volumes in the State Water Cadastre's permits. Abstraction exceeds consumption because water is lost in transit, so the two must not be used interchangeably. Yerevan is reported as a city alongside the ten marzes. Extracted from the published PDF tables into rows; the agent reads the rows, never the document."
   }
 ]

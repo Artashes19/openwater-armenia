@@ -14,21 +14,20 @@ Component provenance, carried on every response:
 
   rainfall_supply_mcm   DERIVED   real CHIRPS rainfall x real marz area
   population            SECONDARY real OpenStreetMap population tags
-  municipal_demand_mcm  DERIVED   real population x real AQUASTAT per-capita,
-                                  but apportioned from a NATIONAL total, which
-                                  the data does not actually support
-  industrial_demand_mcm SIMULATED invented. Armenia publishes no per-marz
-                                  industrial abstraction and the cadastre's
-                                  permit register is not integrated.
+  demand_mcm            OFFICIAL  Armstat reported water consumption per marz
 
-The industrial figure is the honest weak point and is generated from a fixed
-seed so it is at least reproducible. It is a placeholder for the cadastre's
-water-use permits, which are real, per-settlement, and the right way to do
-this properly.
+Demand used to be invented — a national AQUASTAT total split by population,
+plus a seeded industrial figure. Both are gone. Armstat publishes actual
+per-marz consumption, including the agriculture column that dominates
+Armenian water use, so the demand side is now official statistics.
+
+What remains derived is the SUPPLY side: rainfall over the marz with a flat
+runoff coefficient. It ignores rivers rising outside the marz, which is why
+Yerevan looks extreme — a city is supplied by its river, not by rain falling
+on it.
 """
 from __future__ import annotations
 
-import hashlib
 import math
 from typing import Any
 
@@ -40,25 +39,6 @@ from shapely.geometry import shape
 # runoff coefficients for such basins sit around 0.2-0.35. A single flat number
 # across the country is a simplification, stated here rather than buried.
 RUNOFF_COEFFICIENT = 0.28
-
-# Mocked industrial withdrawal, litres per person per day, varied per marz so
-# the map is not uniform. Bounds chosen to look plausible beside the real
-# municipal figure, NOT derived from anything.
-MOCK_INDUSTRIAL_LPD_MIN = 15.0
-MOCK_INDUSTRIAL_LPD_MAX = 140.0
-
-
-def _mock_industrial_lpd(marz_id: str, seed: str) -> float:
-    """Deterministic pseudo-random industrial intensity for one marz.
-
-    Hash-based rather than random() so the same marz gives the same number on
-    every request and between machines — a scenario that changes each refresh
-    is impossible to talk about in a demo.
-    """
-    digest = hashlib.sha256(f"{seed}:{marz_id}".encode()).digest()
-    fraction = int.from_bytes(digest[:4], "big") / 0xFFFFFFFF
-    return MOCK_INDUSTRIAL_LPD_MIN + fraction * (MOCK_INDUSTRIAL_LPD_MAX - MOCK_INDUSTRIAL_LPD_MIN)
-
 
 def _annual_rainfall_mm(store: DataStore, marz_id: str, year: int) -> float | None:
     """Real CHIRPS dekadal rainfall for that marz, summed over the year."""
@@ -87,6 +67,18 @@ def _population(store: DataStore, marz_id: str) -> tuple[int, int, int]:
     return total, tagged, untagged
 
 
+def _official_use(store: DataStore, marz_id: str, metric: str, year: int) -> float | None:
+    """Armstat reported figure for one marz, metric and year. Real, official."""
+    frame = store.observations_for([marz_id], metric)
+    if frame.empty:
+        return None
+    in_year = frame[frame["timestamp"].dt.year == year]
+    if in_year.empty:
+        return None
+    value = in_year["value"].dropna()
+    return float(value.iloc[-1]) if not value.empty else None
+
+
 def _national_per_capita_m3(store: DataStore) -> tuple[float | None, int | None]:
     """Latest AQUASTAT municipal withdrawal per person per year, and its year."""
     frame = store.observations_for(None, "water_withdrawal_municipal_km3")
@@ -111,7 +103,7 @@ def _national_per_capita_m3(store: DataStore) -> tuple[float | None, int | None]
     return (municipal_km3 * 1e9) / national_population, int(latest["timestamp"].year)
 
 
-def water_balance(store: DataStore, year: int = 2023, seed: str = "openwater-demo") -> dict[str, Any]:
+def water_balance(store: DataStore, year: int = 2023, seed: str = "unused") -> dict[str, Any]:
     """Per-marz supply-versus-demand scenario, for the heatmap.
 
     Returns one record per marz with each component and its provenance, plus a
@@ -123,6 +115,7 @@ def water_balance(store: DataStore, year: int = 2023, seed: str = "openwater-dem
 
     records: list[dict[str, Any]] = []
     missing_rainfall: list[str] = []
+    missing_demand: list[str] = []
 
     for feature in store.by_layer.get("admin", []):
         if feature.properties.get("admin_level") != "marz":
@@ -142,16 +135,16 @@ def water_balance(store: DataStore, year: int = 2023, seed: str = "openwater-dem
         )
 
         population, tagged, untagged = _population(store, feature.id)
-        municipal_mcm = (
-            population * per_capita_m3 / 1_000_000.0
-            if per_capita_m3 is not None and population else None
-        )
-        industrial_lpd = _mock_industrial_lpd(feature.id, seed)
-        industrial_mcm = population * industrial_lpd * 365.0 / 1e9 if population else None
 
-        demand_mcm = None
-        if municipal_mcm is not None and industrial_mcm is not None:
-            demand_mcm = municipal_mcm + industrial_mcm
+        # Official Armstat consumption, not an apportioned national total.
+        demand_mcm = _official_use(store, feature.id, "water_consumption_mcm", year)
+        abstraction_mcm = _official_use(store, feature.id, "water_abstraction_mcm", year)
+        transit_loss_mcm = _official_use(store, feature.id, "water_transit_loss_mcm", year)
+        agriculture_mcm = _official_use(store, feature.id, "water_use_agriculture_mcm", year)
+        drinking_mcm = _official_use(store, feature.id, "water_use_drinking_mcm", year)
+        industry_mcm = _official_use(store, feature.id, "water_use_industry_mcm", year)
+        if demand_mcm is None:
+            missing_demand.append(feature.name)
 
         ratio = (
             demand_mcm / supply_mcm
@@ -167,10 +160,20 @@ def water_balance(store: DataStore, year: int = 2023, seed: str = "openwater-dem
             "population": population,
             "settlements_tagged": tagged,
             "settlements_untagged": untagged,
-            "municipal_demand_mcm": round(municipal_mcm, 2) if municipal_mcm is not None else None,
-            "industrial_demand_mcm": round(industrial_mcm, 2) if industrial_mcm is not None else None,
-            "industrial_lpd_mock": round(industrial_lpd, 1),
-            "demand_mcm": round(demand_mcm, 2) if demand_mcm is not None else None,
+            "abstraction_mcm": abstraction_mcm,
+            "transit_loss_mcm": transit_loss_mcm,
+            "transit_loss_pct": (
+                round(100.0 * transit_loss_mcm / abstraction_mcm, 1)
+                if transit_loss_mcm is not None and abstraction_mcm else None
+            ),
+            "drinking_demand_mcm": drinking_mcm,
+            "industry_demand_mcm": industry_mcm,
+            "agriculture_demand_mcm": agriculture_mcm,
+            "agriculture_share_pct": (
+                round(100.0 * agriculture_mcm / demand_mcm, 1)
+                if agriculture_mcm is not None and demand_mcm else None
+            ),
+            "demand_mcm": demand_mcm,
             "demand_supply_ratio": round(ratio, 4) if ratio is not None else None,
         })
 
@@ -199,14 +202,18 @@ def water_balance(store: DataStore, year: int = 2023, seed: str = "openwater-dem
 
     return {
         "scenario": "water_balance",
-        "status": "simulated",
+        "status": "derived",
         "year": year,
-        "seed": seed,
         "headline": (
-            "SCENARIO — not a measurement. Demand is apportioned from a national "
-            "total and the industrial component is invented."
+            "Official Armstat water use against rainfall-derived supply. "
+            "Demand is measured; supply is modelled."
         ),
         "components": {
+            "demand_mcm": {
+                "status": "official",
+                "from": "Armstat reported water consumption per marz",
+                "assumption": "reported by water users to the statistical committee, not metered",
+            },
             "rainfall_supply_mcm": {
                 "status": "derived",
                 "from": "CHIRPS dekadal rainfall (real) x marz area (real)",
@@ -216,37 +223,20 @@ def water_balance(store: DataStore, year: int = 2023, seed: str = "openwater-dem
                 "status": "secondary",
                 "from": "OpenStreetMap settlement population tags (real, ~90% coverage)",
             },
-            "municipal_demand_mcm": {
-                "status": "derived",
-                "from": (
-                    "real AQUASTAT national municipal withdrawal"
-                    + (f" ({per_capita_year})" if per_capita_year else "")
-                    + " divided by tagged population, multiplied back per marz"
-                ),
-                "assumption": "per-capita use is uniform across Armenia, which it is not",
-            },
-            "industrial_demand_mcm": {
-                "status": "simulated",
-                "from": "INVENTED. No per-marz industrial abstraction is published.",
-                "assumption": (
-                    f"{MOCK_INDUSTRIAL_LPD_MIN}-{MOCK_INDUSTRIAL_LPD_MAX} L/person/day, "
-                    "seeded per marz so it is reproducible"
-                ),
-            },
         },
         "limitations": [
-            "This does NOT show where water has been lost. It compares a modelled "
-            "demand against modelled available rainfall for one year.",
-            "Irrigation is roughly two thirds of Armenia's real withdrawal and is "
-            "NOT included, so the Ararat valley's true pressure is understated.",
-            "Demand is apportioned from a national figure by population. AQUASTAT "
-            "totals cannot legitimately be broken down to a marz this way.",
-            "Rainfall is a CHIRPS satellite estimate averaged over the marz, and "
-            "ignores inflow from rivers rising outside it.",
-            "The industrial component is invented and carries no evidential weight.",
-            "The real version of this needs the State Water Cadastre's water-use "
-            "permits, which record licensed abstraction per settlement.",
+            "This does NOT show where water has been lost. It sets official use "
+            "against a modelled estimate of locally available water.",
+            "Supply counts only rainfall landing in the marz. Rivers rising "
+            "elsewhere are ignored, which is why Yerevan — supplied by the "
+            "Hrazdan — looks far more stressed than it is.",
+            "The runoff coefficient is a single flat number for the whole country.",
+            "Armstat figures are REPORTED by water users, not metered, and are "
+            "not the same as the licensed volumes in the water-use permits.",
+            "Abstraction exceeds consumption because water is lost in transit; "
+            "the two are separate columns and must not be used interchangeably.",
         ],
         "missing_rainfall_for": missing_rainfall,
+        "missing_demand_for": missing_demand,
         "marzes": records,
     }

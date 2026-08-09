@@ -116,9 +116,10 @@ function buildChatControls(): void {
 }
 
 // -- scenario heatmap -------------------------------------------------------
-// A what-if layer, served from /api/scenario, not /api/layers. Its industrial
-// component is invented and its municipal one is a national total split by
-// population, so the banner and per-marz readout say so every time it is on.
+// Served from /api/scenario rather than /api/layers: it is an INDICATOR built
+// on top of the data, not a measured series, so it stays out of the layer list
+// and the agent's tools. Demand is official Armstat consumption; supply is a
+// rainfall estimate, and the banner says which is which.
 function buildScenarioControls(): void {
   const button = $('#heatmap-toggle') as HTMLButtonElement;
   const legend = $('#heatmap-legend');
@@ -150,14 +151,16 @@ function buildScenarioControls(): void {
           (m) => `<tr>
             <td>${escapeHtml(m.name)}</td>
             <td class="num">${(m.demand_supply_ratio as number).toFixed(2)}×</td>
+            <td class="num agri">${m.agriculture_share_pct ?? '–'}%</td>
           </tr>`,
         )
         .join('');
 
       legend.innerHTML = `
-        <div class="scenario-banner">SIMULATED SCENARIO — not a measurement.
-          Industrial demand is invented; municipal demand is a national total
-          split by population.</div>
+        <div class="scenario-banner">Official Armstat water use (${scenario.year})
+          against rainfall-derived supply. Demand is measured; supply is
+          modelled and ignores rivers rising outside the marz.</div>
+        <div class="scenario-headrow"><span>marz</span><span>use ÷ supply</span><span>agri</span></div>
         <div class="scenario-scale">
           <span>less</span><i class="ramp"></i><span>more</span>
         </div>

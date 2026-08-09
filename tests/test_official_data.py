@@ -33,6 +33,7 @@ OFFICIAL_PUBLISHERS = (
     "Ministry of Environment",
     "Yerevan Municipality",
     "Food and Agriculture Organization",
+    "Statistical Committee of the Republic of Armenia",
 )
 
 

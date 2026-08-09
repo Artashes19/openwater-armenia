@@ -405,3 +405,10 @@ table.props td { padding: 2px 0; word-break: break-word; }
 .scenario-limits { margin-top: 8px; font-size: 11px; }
 .scenario-limits summary { cursor: pointer; color: var(--muted, #8fa3bf); }
 .scenario-limits ul { margin: 6px 0 0 14px; padding: 0; color: var(--muted, #8fa3bf); line-height: 1.5; }
+
+.scenario-headrow {
+  display: flex; justify-content: space-between; gap: 6px;
+  font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em;
+  color: var(--muted, #8fa3bf); margin: 6px 0 2px;
+}
+.scenario-table td.agri { color: #a3b18a; }

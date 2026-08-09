@@ -256,31 +256,47 @@ def test_scenario_is_not_in_the_observation_store(seed_store: DataStore):
 
     water_balance(seed_store, year=2023)
     metrics = set(seed_store.observations["metric"].unique())
-    for invented in ("industrial_demand_mcm", "demand_supply_ratio", "stress_index"):
+    for invented in ("demand_supply_ratio", "stress_index"):
         assert invented not in metrics
     assert "src-scenario" not in seed_store.sources
     assert not any("scenario" in s.lower() for s in seed_store.sources)
 
 
-def test_scenario_declares_itself_simulated(seed_store: DataStore):
+def test_scenario_demand_is_official_and_supply_is_derived(seed_store: DataStore):
+    """Demand became real Armstat statistics; only supply is still modelled."""
     from openwater.scenario import water_balance
 
     result = water_balance(seed_store, year=2023)
-    assert result["status"] == "simulated"
-    assert "SCENARIO" in result["headline"]
-    assert result["components"]["industrial_demand_mcm"]["status"] == "simulated"
+    assert result["status"] == "derived"
+    assert result["components"]["demand_mcm"]["status"] == "official"
+    assert result["components"]["rainfall_supply_mcm"]["status"] == "derived"
+    # Nothing invented survives.
+    assert not any(c.get("status") == "simulated" for c in result["components"].values())
     assert len(result["limitations"]) >= 4
+    assert not result["missing_demand_for"], result["missing_demand_for"]
 
 
 def test_scenario_is_reproducible(seed_store: DataStore):
-    """A demo figure that changes between refreshes cannot be discussed."""
+    """No invented component left, so the seed must no longer change anything."""
     from openwater.scenario import water_balance
 
     first = water_balance(seed_store, year=2023, seed="fixed")
-    second = water_balance(seed_store, year=2023, seed="fixed")
-    assert first["marzes"] == second["marzes"]
-    different = water_balance(seed_store, year=2023, seed="other")
-    assert different["marzes"] != first["marzes"]
+    assert water_balance(seed_store, year=2023, seed="fixed")["marzes"] == first["marzes"]
+    assert water_balance(seed_store, year=2023, seed="other")["marzes"] == first["marzes"]
+
+
+def test_ararat_ranks_high_now_that_irrigation_is_counted(seed_store: DataStore):
+    """The regression this source fixed.
+
+    With demand apportioned by population, Ararat came 10th of 11 — the marz
+    that uses more water than any other in Armenia, almost all of it for
+    irrigation, was ranked as barely stressed.
+    """
+    from openwater.scenario import water_balance
+
+    ranked = [m["name"] for m in water_balance(seed_store, year=2023)["marzes"]]
+    assert ranked.index("Ararat") <= 2, ranked
+    assert ranked.index("Armavir") <= 2, ranked
 
 
 def test_scenario_covers_every_marz_with_real_inputs(seed_store: DataStore):
