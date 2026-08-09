@@ -55,6 +55,14 @@ check('layer controls built', missing.length === 0 && unexpected.length === 0,
   + (missing.length ? `, missing: ${missing.join(',')}` : '')
   + (unexpected.length ? `, unexpected: ${unexpected.join(',')}` : ''));
 
+// Permit-holder matches are intentionally opt-in and must survive the complete
+// lazy-load/render path when a user enables them.
+const permitToggle = page.locator('#layer-controls input[data-layer="permit_locations"]');
+check('permit-holder candidate layer is available', await permitToggle.count() === 1);
+check('permit-holder candidate layer starts hidden', !(await permitToggle.isChecked()));
+await permitToggle.check();
+check('permit-holder candidate layer can be enabled', await permitToggle.isChecked());
+
 // Nothing in this dataset is simulated; saying so in the UI would be wrong.
 const summaryText = await page.textContent('#dataset-summary');
 check('dataset summary does not claim simulated data',

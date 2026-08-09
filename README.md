@@ -23,14 +23,18 @@ enforced in code, surfaced in the UI, and repeated in the agent's prompt.
 | Lake Sevan water-quality status classes, 2022–23 (379 records) | **Official** | Ministry of Environment via Open Data Armenia |
 | Yerevan water supply, sewerage, storm drains, 12 districts | **Official** | Yerevan Municipality GIS |
 | National water withdrawal, water stress, 1992–2020 | **Official** / estimated / imputed | FAO AQUASTAT |
+| Per-marz reported water abstraction, consumption, losses and use, 2019–2023 (339 rows) | **Official** | Statistical Committee of Armenia |
+| 79 Yerevan water-use permit rows (67 permit numbers) | **Official** | State Water Cadastre, Ministry of Environment |
+| 12 candidate locations for named permit holders (covering 14 rows) | **Secondary** | OpenStreetMap via Nominatim (ODbL) |
 | Administrative boundaries (country, 11 marzes) | **Secondary** | geoBoundaries (CC BY 4.0) |
 | 121 named rivers | **Secondary** | OpenStreetMap via Overpass (ODbL) |
 | 53 lakes and ponds, 38 reservoirs | **Secondary** | OpenStreetMap via Overpass (ODbL) |
+| 1,068 Armenian settlements | **Secondary** | OpenStreetMap via Overpass (ODbL) |
 | 1,506 river reaches — discharge, catchment, flow topology | **Secondary** | HydroRIVERS v1.0 (HydroSHEDS) |
 | 53 weather stations, measured temperature, snow, rain (157k records) | **Secondary**, *gauged* | NOAA GHCN-Daily (public domain) |
 | Rainfall vs 1981– baseline, per marz (27.5k records) | **Secondary** | CHIRPS via HDX (CC BY 4.0) |
 | 260 aquifer and groundwater-zone polygons | **Secondary** | UNEP/GRID-Geneva & REC Caucasus GeoNode |
-| 893 Yerevan public drinking fountains | **Secondary** | Acopian Center, AUA |
+| 892 Yerevan public drinking fountains | **Secondary** | Acopian Center, AUA |
 | 44 climate reference points | **Derived** | Real OSM towns placed on real named rivers |
 | Daily precipitation, 2023–2025 (48,224 records) | **Secondary** | ERA5-Land reanalysis via Open-Meteo |
 | Daily discharge on 30 cross-validated reaches (32,880 records) | **Secondary** | GloFAS v4 via Open-Meteo |
@@ -44,8 +48,9 @@ how a map turns into a lie:
   meteorological stations, while the cadastre carries official Sevan water
   observations. These may be called *measured*, but the weather stations are
   not river-flow or water-level gauges.
-- **Modelled** — ERA5-Land, GloFAS, CHIRPS. Real physics constrained by
-  observations, reported as real, but never called *measured*.
+- **Modelled or gridded estimate** — ERA5-Land, GloFAS and CHIRPS. Published
+  estimates informed by observations, reported as real, but never called
+  *measured*.
 - **Derived** — the `stations` layer's positions, computed by this project.
 
 The `gauges` and `stations` layers are deliberately separate, with separate
@@ -81,11 +86,27 @@ At the end of 2025 the lake stood at **1900.22 m** against a required
 **1901.29 m** — **1.07 m short**. The agent reports the gap and explicitly
 declines to attribute a cause.
 
-**Observation values are modelled, not gauged.** ERA5-Land and GloFAS are
-physical models constrained by observations. They are legitimate evidence about
-real conditions, and the agent reports them as real — but it says *modelled* or
-*reanalysis*, never *measured*, and notes that they smooth the local extremes
-that matter in mountain terrain.
+**Permits are legal records, not observations.** The cadastre's [water intake
+and discharge register](http://swcadastre.env.am/WaterIntakeDischarge.aspx) is
+scraped into 79 rows whose abstraction-location text explicitly identifies
+Yerevan. It includes holders, permit numbers, validity dates, resources,
+purposes and licensed abstraction/discharge maxima. Those quantities describe
+what is permitted—not what was actually withdrawn, consumed or discharged.
+Locations are retained as official free text with `location_precision=text_only`;
+they are not coordinates for wells or intakes. A separate, default-hidden
+`permit_locations` layer contains 12 conservative OpenStreetMap name matches
+for holder premises, covering 14 permit rows. Every point is labelled as a
+candidate company/facility location—not a verified well, intake, discharge
+outlet or place of actual water use. Ambiguous, retail-only and cross-district
+matches are withheld.
+
+**Model-derived observation values are not gauged.** ERA5-Land and GloFAS are
+physical models constrained by observations, while CHIRPS is a satellite/gauge-
+informed gridded rainfall product. They are legitimate evidence about real
+conditions, and the agent reports them as real — but it says *modelled*,
+*gridded estimate* or *reanalysis*, never *measured*, and notes that they smooth
+the local extremes that matter in mountain terrain. GHCN rows are the separate
+measured-meteorology exception.
 
 **Climate reference locations are derived, not an official network.** Armenia's
 river gauge network is run by the Hydrometeorology and Monitoring Center SNCO
@@ -95,15 +116,22 @@ open-data portal (`data.gov.am`) do not resolve, and Armstat's PxWeb API returns
 seismic, weather and air-quality sites — none are water gauges. So these points
 stand in for a gauge network.
 
-### Adding an official source
+### Adding a source
 
-`scripts/fetch_cadastre.py` is the worked example. The pattern:
+`scripts/fetch_cadastre.py`, `scripts/fetch_permits.py` and
+`scripts/geocode_permit_holders.py` are the worked
+examples. The pattern:
 
 1. Fetch the page and keep a dated raw snapshot under `$OPENWATER_DATA_ROOT/raw`.
-2. Parse its tables into rows and write `data/seed/observations_<source>.csv`.
-   The datastore globs `observations*.csv`, so a new source is a new file — it
-   cannot corrupt data that already loaded.
-3. Register the source and the metrics it introduces, from the same script.
+2. Parse its tables into typed rows. Measurements go to
+   `data/seed/observations_<source>.csv`; legal records such as permits get
+   their own model and file rather than being disguised as measurements.
+3. Register the source, and any metrics it introduces, from the same script.
+
+Permit-holder matching is an optional offline stage. It queries Nominatim in a
+single thread at no more than one request per 1.1 seconds, caches every response
+and writes a full matched/unmatched audit report before updating the small map
+snapshot. It is never called by the running application.
 
 **The agent never reads the source document.** It reads rows carrying a
 `source_id` and a `status`. That is what keeps every number traceable, and it is
@@ -160,6 +188,8 @@ Then edit `.env`:
   `deepseek/deepseek-v4-pro`.
 - `OPENWATER_DATA_ROOT` — where large downloads and cluster artifacts live.
   Point it at your own WEKA path; nothing user-specific is hard-coded.
+- `OPENWATER_ANSWER_REPAIR_ROUNDS` — optional bounded retries after the
+  deterministic grounding gate rejects a draft answer (default: `2`).
 
 ### 3. Data
 
@@ -167,7 +197,7 @@ The demo snapshots in `data/seed/` are committed, so **you can skip this** —
 it is only needed to refresh from upstream.
 
 ```bash
-python scripts/fetch_raw_data.py && python scripts/build_seed_data.py && python scripts/fetch_observations.py && python scripts/fetch_cadastre.py
+python scripts/fetch_raw_data.py && python scripts/build_seed_data.py && python scripts/fetch_observations.py && python scripts/fetch_cadastre.py && python scripts/fetch_permits.py
 ```
 
 The wider data bank is fetched by one script per source, each independent —
@@ -192,6 +222,12 @@ series. Raw extracts and full-resolution intermediates go to
 
 `fetch_observations` is rate-limited by Open-Meteo and backs off automatically;
 a full run takes a few minutes.
+
+`fetch_permits` walks the cadastre's 105-page ASP.NET/Telerik grid while
+carrying each response's view state forward. It keeps all raw HTML and a
+manifest under `$OPENWATER_DATA_ROOT/raw/swcadastre_permits_<date>/`, removes
+exact duplicate rows, reports rejected rows, and commits only the Yerevan
+abstraction-location subset.
 
 ### 4. Run
 
@@ -226,6 +262,13 @@ build`) and FastAPI will serve it from `/`.
 Click any feature for its attributes, provenance and time series. Missing values
 appear as gaps in the chart — never as zero.
 
+Permit questions are available through the agent, the deterministic tool API,
+and `GET /api/permits`, `GET /api/permits/summary`, and
+`GET /api/permits/{permit_id}`. For example: “Summarize active Yerevan permits
+by purpose.” The official permit records remain text-only. Turn on **Permit
+holder candidates (not intakes)** to see the separately sourced subset of named
+company/facility matches; clicking one shows the warning and linked permit ids.
+
 The basemap is off by default: the default style is fully self-contained, so the
 demo does not depend on any live external service. Turn on **Street basemap** if
 you have internet and want streets underneath.
@@ -250,13 +293,16 @@ is always shown in the sidebar and echoed back in the answer.
    level required by the Law on Lake Sevan?
 7. What drains into Lake Sevan, how large is its catchment, and which climate
    reference points lie inside that basin?
+8. Summarize the active Yerevan water-use permits by purpose, and make clear
+   whether the volumes are licensed maxima or actual water use.
 
 Question 4 is the multi-step one: it typically runs 5–6 tool calls and updates
 the map. Question 3 is where the grounding shows — the agent reports the
 declines *and* flags when every point moved together, which is the seasonal
 cycle rather than a site-specific change. Question 7 is checkable against
 published figures: the traced Sevan catchment comes out at 4,759 km² against a
-published ~4,900 km².
+published ~4,900 km². Question 8 exercises the permit pipeline without
+inventing permit map points.
 
 ---
 
@@ -275,13 +321,16 @@ agent.py ── one DeepSeek conversation, function calling
     │            ├── tools/network.py      trace_network (upstream / downstream)
     │            ├── tools/timeseries.py   aggregate + rank, compare_metrics,
     │            │                         compare_periods, compare_regions
+    │            ├── tools/permits.py      search and licensed-quantity summaries
     │            └── tools/registry.py     schemas, dispatch, operation trace
+    │
+    ├── grounding.py ── validates numeric claims against operation records
     │
     ▼
 mapactions.py ── validates every requested map change against real feature ids
     │
     ▼
-answer + evidence + limitations + operations + map actions
+answer status + validated claims + data gaps + evidence + operations + map actions
 ```
 
 Two rules are enforced in code rather than trusted to the model:
@@ -334,6 +383,18 @@ that path — never that anything did, nor who is responsible.
   rather than silently differenced.
 - An evidence item citing a source id that does not exist has it stripped, and
   the UI shows the warning.
+- Every analysis call creates a machine-readable operation record. Numeric
+  prose must cite an exact claimable fact whose operation, entity, metric,
+  statistic, value, unit, date and source all match that record.
+- A second prose guard catches numbers omitted from structured claims. Invalid
+  drafts are rejected for bounded repair; if repair fails, the unsupported
+  draft is withheld rather than returned with a warning.
+- Answers explicitly report `answered`, `partial`, or `unavailable`; an
+  unavailable answer must include a structured data gap.
+- Permit-number identifiers must appear in a permit tool result, while every
+  permit count or quantity must match a claimable fact computed by code.
+- Permit totals are always labelled licensed maxima; missing quantities remain
+  missing and are never converted to zero.
 
 ---
 
@@ -343,9 +404,11 @@ that path — never that anything did, nor who is responsible.
 conda activate openwater-mvp && pytest
 ```
 
-129 tests covering polygon intersection, clipped lengths, distance queries,
-period aggregation and comparison, missing-data behaviour, region priority, tool
-dispatch, source ids on evidence, and map-action validation.
+214 deterministic tests cover polygon intersection, exact category counts,
+clipped lengths, distance queries, period aggregation and comparison,
+missing-data behaviour, region priority, source inventory and unique record
+ids, tool dispatch, adversarial numeric grounding, invalid-draft repair, permit
+parsing and aggregation, source ids on evidence, and map-action validation.
 
 The end-to-end demo questions call the real model, so they are opt-in:
 
@@ -353,11 +416,28 @@ The end-to-end demo questions call the real model, so they are opt-in:
 OPENWATER_LIVE_AGENT=1 pytest tests/test_demo_questions.py -v
 ```
 
+For a quick pre-demo scorecard, run three high-signal cases concurrently:
+
+```bash
+python scripts/evaluate_demo_questions.py --quick
+```
+
+This checks grounded Sevan arithmetic, GHCN measured-meteorology provenance,
+and refusal of an unavailable Hrazdan nitrate request. It prints a compact
+scorecard and writes `quick-eval.json` plus `quick-eval.md` under
+`$OPENWATER_DATA_ROOT/outputs/`. It is a smoke benchmark, not a replacement for
+repeated evaluation.
+
 To measure how reliably the agent meets the demo expectations across repeats:
 
 ```bash
 python scripts/evaluate_demo_questions.py --repeats 3 --output demo-eval.json
 ```
+
+The JSON keeps full operation records and reports grounding validity separately
+from smoke-test pass rate, plus answer-status counts, analysis-operation count,
+mean/p95 latency, tokens and provider-reported cost. These dimensions stay
+separate so a fast but poorly grounded run cannot hide inside one score.
 
 ### UI smoke check
 
@@ -407,25 +487,34 @@ on a SLURM job**; it reads the snapshots these jobs produce.
 
 ## Deliberately out of scope
 
-Not implemented, per the MVP plan: crowdsourced reports, abstraction permits,
-company or industrial facility layers, authentication, RAG or vector search,
-multi-agent systems, automated ingestion infrastructure, and production
-deployment. Permits and company layers are the intended next extension once the
-base map-agent flow is solid.
+Not implemented, per the MVP plan: crowdsourced reports, verified permit-intake
+or discharge-outlet coordinates, a comprehensive company/industrial-facility
+layer, authentication, RAG or vector search, multi-agent systems, automated
+ingestion infrastructure, and production deployment. The limited holder-name
+matches do not fill the permit register's coordinate gap.
 
 ## Known limitations
 
-- **Official coverage is narrow.** The State Water Cadastre supplies 73 records
-  for Lake Sevan and selected reservoir metrics, but there is no open official
-  gauge network, water-quality series, groundwater series or supply dataset.
-  `data.gov.am` and `emi.am` do not resolve, and Armstat's API returns errors.
-- **Values are reanalysis, not gauge readings.** ERA5-Land (~9 km) and GloFAS
-  (~5 km) smooth the local extremes that matter most in mountain terrain.
+- **Official monitoring coverage is still narrow.** The cadastre supplies
+  Sevan/reservoir observations and permits, and the Ministry supplies Sevan
+  ordinal quality classes for Jan 2022–Feb 2023. The quality rows contain no
+  chemical concentrations and cover no other river or lake. Permits are
+  licensed maxima—not actual-use monitoring. Groundwater layers are static
+  zones/depth bands, not level, storage, withdrawal or trend measurements;
+  Yerevan utility layers do not report live supply or household service.
+- **Permit-holder candidates are not permit locations.** Only 12 of 62 holder
+  names matched conservatively, covering 14 of 79 permit rows. The points show
+  named premises or feature centroids from OpenStreetMap; 50 holders remain
+  unmatched, including three private individuals that were never queried.
+- **Modelled/gridded values are not gauge readings.** ERA5-Land (~9 km), GloFAS
+  (~5 km) and CHIRPS smooth local extremes that matter in mountain terrain.
+  NOAA GHCN does provide measured meteorology at 53 real station locations,
+  but those stations are not river-flow or water-level gauges.
 - **Discharge coverage is partial by design** — only cross-validated reaches
   carry a daily series. This is a deliberate refusal to publish doubtful
   numbers, not missing work.
 - **Climate reference locations are derived** and do not correspond to real
-  gauges.
+  gauges; they remain separate from the real GHCN weather-station layer.
 - OpenStreetMap tagging is inconsistent: a few reservoirs are tagged
   `water=lake` (and so appear in the lakes layer) and vice versa. The agent
   notices and reports this.
@@ -439,7 +528,8 @@ base map-agent flow is solid.
 
 ## Data sources considered and rejected
 
-Checked and confirmed available, not integrated in this pass: HydroBASINS
+The State Water Cadastre permit register is integrated. Checked and confirmed
+available, not integrated in this pass: HydroBASINS
 (watershed polygons, 344 MB), HydroLAKES (lake volume and depth, 782 MB), JRC
 Global Surface Water (extent change 1984–2021), RiverATLAS (~280 attributes per
 reach, 2.3 GB). Checked and unusable: `data.gov.am` and `emi.am` (do not

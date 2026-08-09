@@ -29,8 +29,11 @@ async function boot(): Promise<void> {
   const provenance = official
     ? `${health.data.observations.toLocaleString()} observations (${official.toLocaleString()} official)`
     : `${health.data.observations.toLocaleString()} modelled observations`;
+  const permitSummary = typeof health.data.permits === 'number'
+    ? ` · ${health.data.permits.toLocaleString()} Yerevan permit rows`
+    : '';
   $('#dataset-summary').textContent =
-    `${health.data.features} features · ${provenance} · ` +
+    `${health.data.features} features${permitSummary} · ${provenance} · ` +
     `${health.data.time_range.start} to ${health.data.time_range.end}`;
 
   if (!health.agent.configured) {

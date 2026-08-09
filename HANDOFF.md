@@ -14,11 +14,13 @@ time-series tools, and reports its evidence, sources and limitations.
 
 | | |
 |---|---|
-| Features | **1,774** — 12 admin, 121 rivers, 53 lakes, 38 reservoirs, 44 climate reference points, 1,506 river reaches |
-| Observations | **81,177** — 81,104 modelled (48,224 ERA5 + 32,880 GloFAS), 73 official (State Water Cadastre) |
-| Sources | 9 — 1 `official`, 7 `secondary`, 1 `derived`, **0 `simulated`** |
-| Agent tools | 9 analysis tools + `submit_answer` |
-| Tests | **129 passing**, plus 7 opt-in demo questions verified end-to-end against the live model |
+| Features | **5,209** — 12 admin, 12 Yerevan districts, 1,068 settlements, 121 rivers, 53 lakes, 38 reservoirs, 44 climate reference points, 53 weather gauges, 1,506 river reaches, 428 groundwater polygons, 1,862 Yerevan utility features, 12 candidate permit-holder locations |
+| Observations | **266,981** — measured meteorology, modelled/reanalysis precipitation and discharge, official cadastre, water-quality and Armstat rows, and national AQUASTAT indicators with row-level provenance |
+| Permit records | **79** Yerevan abstraction-location rows, representing 67 permit numbers |
+| Sources | **21** — 7 `official`, 13 `secondary`, 1 `derived`, **0 `simulated`** |
+| Metrics | **39** |
+| Agent tools | 12 analysis tools + `submit_answer` |
+| Tests | **220 passing**, 8 skipped live-model cases by default; 8 opt-in demo questions against the live model |
 | Code | ~2.7k lines backend, ~1.5k frontend, ~1.6k scripts, ~1.3k tests |
 | Repo | https://github.com/Artashes19/openwater-armenia (private) |
 
@@ -43,11 +45,13 @@ agent.py ── one DeepSeek conversation, function calling
     │   ├── tools/network.py      trace_network  (upstream / downstream)
     │   ├── tools/timeseries.py   aggregate + rank, compare_metrics,
     │   │                         compare_periods, compare_regions
+    │   ├── tools/permits.py      search permits, summarize licensed maxima
     │   └── tools/registry.py     schemas, dispatch, operation trace
+    ├── grounding.py              numeric claims validated against tool records
     ▼
 mapactions.py ── validates every requested map change against real feature ids
     ▼
-answer + evidence + limitations + operations + map actions
+answer status + validated claims + data gaps + evidence + operations + map actions
 ```
 
 Two invariants are enforced in code rather than trusted to the model. They are
@@ -88,11 +92,20 @@ at **4,759 km²** against a published ~4,900 km².
 | 1,506 reaches: discharge, catchment, order, topology | secondary | HydroRIVERS v1.0 |
 | Daily precipitation 2023–2025 | secondary | ERA5-Land via Open-Meteo |
 | Climate reference locations | derived | Real towns placed on real rivers |
+| 53 weather stations; measured temperature, rain and snow | secondary source, **measured** observations | NOAA GHCN-Daily |
+| Marz rainfall, long-term normals and published anomalies | secondary, gridded/modelled | CHIRPS via HDX |
+| Aquifers and groundwater zones; Yerevan shallow-depth bands | secondary / official geometry | UNEP/GRID GeoNode; Yerevan Municipality GIS |
+| Yerevan water, sewer, storm-drain and fountain layers; 12 districts | official / secondary geometry | Yerevan Municipality GIS; AUA Acopian Center |
+| National water withdrawal and water-stress indicators, 1992–2020 | official / estimated / imputed by row | FAO AQUASTAT |
+| Lake Sevan ordinal water-quality classes, Jan 2022–Feb 2023 | **official** | Ministry of Environment via Open Data Armenia |
+| Yerevan water-use permits | **official** | State Water Cadastre, Ministry of Environment |
 
 **River, lake, reservoir, administrative and network geometry comes from real
 geographic datasets.** Lengths, areas, distances, catchments and "what is in
 this region" are facts about real geography. Climate reference locations are
-derived from real settlements and rivers and are not official gauges.
+derived from real settlements and rivers and are not official gauges. The
+separate GHCN `gauges` layer contains real meteorological stations, not
+river-flow or lake-level gauges.
 
 **The headline official fact:** at end-2025 Lake Sevan stood at **1900.22 m**
 against the **1901.29 m** required by the Law on Lake Sevan — **1.07 m short**.
@@ -125,9 +138,17 @@ positive ones — do not re-spend time on the dead ends.**
 
 | Source | Status | Notes |
 |---|---|---|
-| **State Water Cadastre** `swcadastre.env.am` | **integrated** | Official. Also holds permits and HPP data — see §7 |
+| **State Water Cadastre** `swcadastre.env.am` | **integrated** | Official Sevan/reservoir observations and Yerevan permits. Also holds HPP data |
 | HydroRIVERS | integrated | 65 MB, one download |
 | ERA5-Land via Open-Meteo | integrated | Free, no key, rate-limited by hour |
+| GloFAS via Open-Meteo | **integrated** | 30 cross-validated reaches, 32,880 daily rows |
+| NOAA GHCN-Daily | **integrated** | 53 real weather stations; 157,180 measured rows from the 16 stations active since 2015 |
+| CHIRPS via HDX | **integrated** | 27,522 marz rainfall, normal and anomaly rows |
+| Sustainable Caucasus GeoNode | **partly integrated** | 260 aquifer/groundwater-zone polygons; ERICA rivers and catchments remain candidates |
+| Yerevan Municipality GIS | **integrated** | 12 districts, utility schematics and 168 shallow-groundwater depth zones |
+| AUA Acopian fountains | **integrated** | 892 public fountain points |
+| FAO AQUASTAT | **integrated** | 384 national rows through 2020; row status preserves official/estimated/imputed symbols |
+| Open Data Armenia / Ministry of Environment | **integrated** | 379 Sevan ordinal quality-class rows, Jan 2022–Feb 2023 |
 | HydroBASINS | available, unused | 344 MB, watershed polygons |
 | HydroLAKES | available, unused | 782 MB, lake volume and depth |
 | JRC Global Surface Water | available, unused | Surface extent change 1984–2021 |
@@ -142,12 +163,15 @@ positive ones — do not re-spend time on the dead ends.**
 | `armstat.am/pxweb` (statistical API) | HTTP 500 |
 | G-REALM (USDA lake altimetry) | HTTP 503 |
 | Hydroweb / Theia | TLS certificate failure |
-| Copernicus Lake Water Level | 404 on published path |
+| Copernicus Lake Water Level | Earlier path 404; current CDS catalogue resolves, but download requires a free account |
 | GRanD dams via globaldamwatch | Does not resolve |
 | DAHITI altimetry | Up, but catalogue and API behind free registration |
 
-**GloFAS daily discharge is integrated in code but produces no data in the
-current snapshot** — see §6.
+The source-level limitations are part of the data contract: GHCN stations are
+meteorological, CHIRPS/ERA5/GloFAS are gridded or modelled, AQUASTAT is country
+only through 2020, Sevan quality is an ordinal class rather than a laboratory
+concentration, groundwater layers are static zones rather than monitoring, and
+municipal utility geometry is planning/survey data rather than live asset state.
 
 ---
 
@@ -164,6 +188,9 @@ Kept as an engineering record; each was caught by probing rather than assumption
 | `aggregate_timeseries` returned only mean/min/max | Agent reported Sevan's Aug/Dec levels **transposed**, and the direction of change reversed | Short series now return exact dated values; regression test pins it |
 | Agent called geometry "simulated" | Wrong provenance in user-facing answers | Prompt separates real / derived / modelled / official explicitly |
 | Stale "simulated" strings in header, charts, attribution | UI claimed real data was fake | Removed; UI check now asserts the word never appears |
+| Model added an independently calculated 0.37 m Sevan change | Fluent answer violated the no-model-arithmetic invariant | Numeric-claim gate rejected the draft, returned the exact error, and only released the grounded repair |
+| Sevan quality rows reused one generated id per lake/metric/month | 379 monitoring-point rows collapsed to 14 audit ids | Source-specific ids now include workbook sheet and monitoring location; datastore rejects every missing or duplicate observation id |
+| Category counts read `kind` only from optional properties | `group_by=kind` returned `(no kind)` for every feature | Count tool now reads core `kind`/`layer` fields and emits claimable exact totals with supporting feature ids |
 
 ---
 
@@ -176,8 +203,13 @@ rivers, but not gauges, and the precipitation attached to them is an ERA5 model
 estimate for that position rather than an instrument reading. Labelled
 throughout, but a reviewer will still ask.
 
-**3. No water quality, groundwater or supply data.** The cadastre has
-abstraction permits — see §7.
+**3. Coverage is broader, but several tempting interpretations remain invalid.**
+Lake Sevan has ordinal water-quality classes only for Jan 2022–Feb 2023, with no
+chemical concentrations and no other river/lake coverage. Groundwater layers
+show aquifer/zone geometry and Yerevan depth bands, not current level, volume,
+withdrawal or trend. Utility layers describe published plans/surveys, not live
+supply continuity or household access. The permit register supplies licensed
+maxima, not monitored use — see §7.
 
 **4. Rivers merged by name.** Two unrelated streams sharing a name become one
 feature.
@@ -185,7 +217,9 @@ feature.
 **5. The flow network omits canals, pipes and diversions.** This matters most in
 the Ararat valley, where much of the water is managed infrastructure. An
 upstream/downstream answer there covers the *natural* channel only — and the
-Ararat valley is exactly where the permits data will land.
+The official Yerevan permit rows therefore remain text-only and are not joined
+to that natural-channel network. The separate permit-holder candidate layer is
+also not a hydrological-network join.
 
 **6. `compare_metrics` only compares single values.** Comparing two *series*
 (rather than two points) still routes through `compare_periods` /
@@ -198,57 +232,52 @@ Ararat valley is exactly where the permits data will land.
 - GloFAS resolved: 30 cross-validated reaches, 32,880 daily discharge rows.
 - Sevan's outlet no longer appears in its own upstream trace; it now correctly
   seeds the downstream one, and the catchment figure is unaffected.
-- Model arithmetic removed — `compare_metrics` plus an explicit `rank` field.
+- Model arithmetic mechanically blocked — deterministic comparison/rank tools
+  produce facts, and the submission gate withholds unsupported prose numbers.
 
 ---
 
 ## 7. Priority: Yerevan water-use permits
 
-`http://swcadastre.env.am/WaterIntakeDischarge.aspx` holds them. Confirmed by
-inspection, columns available per permit:
+Implemented from the official register at
+`http://swcadastre.env.am/WaterIntakeDischarge.aspx`.
 
-- permit holder (person or organisation), permit number, type, validity dates
-- basin, water-resource name and type
-- **abstraction location** (marz, community, settlement) ← filterable to Yerevan
-- **use location** (marz, community, settlement)
-- **purpose** (industrial, irrigation, drinking, …)
-- **abstraction volume** (thousand m³/year and l/s)
-- discharge resource name and **discharge volume**
+`scripts/fetch_permits.py` maintains one `requests.Session`, carries ASP.NET
+view state through the Telerik grid's dynamically named Next Page controls,
+and retains every raw response plus a manifest. On 2026-08-08 it fetched all
+105 pages and parsed 2,088 rows. Exact deduplication left 2,067; there were no
+width-rejected rows. The committed subset contains 79 rows whose
+**abstraction-location** text explicitly identifies Yerevan. Another 12 rows
+mention Yerevan only as the use location; the manifest reports them, but they
+are not silently mixed into the abstraction-location scope.
 
-Real rows look like:
-`«Տավրոս-Գրիգ» ՍՊԸ | Ararat basin | 2 deep wells | Ararat, Vosketap | Industrial | 119.836 thousand m³/yr`
+The implementation adds a fourth `Permit` concept rather than putting licences
+in `observations.csv`. It preserves permit numbers as strings, stable row ids,
+validity dates, basin/resource/purpose fields, and licensed abstraction and
+discharge quantities in both annual and flow-rate units. `search_permits` and
+`summarize_permits` expose deterministic filters and summaries through the
+agent, `/api/tools/*`, and read-only `/api/permits*` endpoints.
 
-`HydroelectricPowerPlants.aspx` has the same shape for HPPs (39 columns).
+All 79 rows are active on the snapshot date and represent 67 distinct permit
+numbers. Summing registered row maxima gives 353,394,995.19 m³/year permitted
+abstraction and 22,600,367.96 m³/year permitted discharge, with discharge
+missing on 37 rows. These are **licensed maxima, not actual water use or
+measured discharge**. Repeated permit numbers can represent distinct resources,
+purposes or locations, so both row and distinct-number counts are reported.
 
-### What it takes
+The cadastre supplies Armenian free-text locations but no coordinates. Every
+permit record therefore remains `location_precision=text_only`. An audited,
+offline OpenStreetMap/Nominatim name-match stage found 12 candidate named
+holder/facility locations, covering 14 rows. It excluded three private people
+without querying them and withheld the other 50 holders when the result was
+missing, retail-only, ambiguous or in the wrong district. The default-hidden
+`permit_locations` map layer labels every point as a candidate premise or
+feature centroid—not a verified well, intake, discharge outlet or actual-use
+location. Raw responses, a matched/unmatched CSV and a manifest are cached
+under `$OPENWATER_DATA_ROOT/raw/permit_holder_geocoding_<date>/`.
 
-The grid is a **Telerik RadGrid** paginated by `__doPostBack`, not by URL. So a
-plain GET returns only page 1. You need a session that:
-
-1. GETs the page, keeping `__VIEWSTATE`, `__VIEWSTATEGENERATOR`, `__EVENTVALIDATION`;
-2. POSTs back with `__EVENTTARGET` set to the pager or filter control id,
-   carrying the returned VIEWSTATE forward each time;
-3. Sets the marz filter to Երևան, and raises page size to reduce round-trips;
-4. Walks pages until the row set repeats or empties.
-
-`requests.Session` handles this; no browser needed. Budget half a day, mostly
-for getting the postback sequence right and mapping Armenian column headers.
-
-### Modelling advice
-
-A permit is **not** an `Observation` — it is a licence with a validity period, a
-holder, a purpose and two volumes. Do not force it into `observations.csv`.
-
-Add a fourth concept, or model each permit as a `Feature` in a new `permits`
-layer with the volumes as observations against it. The second option is cheaper
-and reuses everything. Geocode from the abstraction location text — but note the
-settlement names are Armenian free text, so matching will be imperfect and
-**every unmatched permit must be reported, not silently dropped**.
-
-One caution worth stating in the UI: a permit records **licensed** abstraction,
-not actual. The gap between permitted and actual withdrawal is large and
-politically loaded. Label the metric `permitted_abstraction_m3_yr`, never
-`abstraction`.
+`HydroelectricPowerPlants.aspx` has a related 39-column grid and is the clearest
+next reuse of the scraper pattern.
 
 ---
 
@@ -258,10 +287,25 @@ This is the most important item and currently the weakest.
 
 ### What exists
 
-- 129 tests over the deterministic tools and response contracts — genuinely good coverage of the
-  spatial and temporal maths, missing-data behaviour and map-action validation.
-- 7 demo questions checked end-to-end against the live model.
+- 220 deterministic tests over tools, scraper/parser behaviour, source
+  inventory, unique audit ids, structured grounding, missing-data handling and
+  map-action validation.
+- 8 demo questions checked end-to-end against the live model, including the
+  Yerevan permit summary path.
 - `scripts/evaluate_demo_questions.py` runs them N times and reports pass rates.
+- `python scripts/evaluate_demo_questions.py --quick` runs three representative
+  grounding/provenance/refusal cases concurrently and writes a presentation-
+  ready Markdown scorecard under `$OPENWATER_DATA_ROOT/outputs/`.
+- Every tool call is stored as a machine-readable operation record. Numeric
+  facts carry values, units, dates, records and sources; submitted claims are
+  reconstructed from that record. Unsupported prose numbers reject the draft
+  for bounded repair, and an unrepaired draft is withheld.
+- Responses have explicit `answered`, `partial`, or `unavailable` status and
+  structured data gaps. A live nitrate-in-Hrazdan probe correctly returned
+  `unavailable`, one data gap, no claims and no numeric text.
+- Repeated-eval output reports grounding separately from smoke correctness and
+  includes answer-status distribution, operation count, mean/p95 latency,
+  token usage and provider-reported cost.
 
 ### Why it is not enough
 
@@ -270,40 +314,18 @@ contain the word "catchment", did it produce a map action. That catches gross
 failure but would have missed the Sevan transposition bug — the answer contained
 all the right words and all the right numbers, attached to the wrong dates.
 
-Three specific holes:
+Two specific holes remain:
 
-1. **No numeric faithfulness check.** Nothing verifies that numbers in the prose
-   actually came from tool results.
-2. **No negative cases.** There is not a single question whose correct answer is
+1. **No substantial negative set.** There is not yet a bank of questions whose correct answer is
    "we do not have that". This is the property the product's credibility rests
-   on, and it is untested — which is exactly how the Sevan-level gap went
-   unnoticed until a human asked.
-3. **The demo set is also the eval set.** Development tuned the prompt against
-   those 7 questions. Their pass rate is now close to meaningless as a
+   on, and it needs broader live-model coverage.
+2. **The demo set is also the eval set.** Development tuned the prompt against
+   those 8 questions. Their pass rate is now close to meaningless as a
    generalisation estimate.
 
-### What to build, in order
+### What to build next
 
-**(a) Structured claims, validated mechanically — build this first.**
-
-Make `submit_answer` return a `claims` array where each numeric statement
-carries `value`, `unit`, `metric`, `date`, `record_ids` and the `operation_id`
-that produced it. Then check mechanically that the operation ran, returned those
-records, and that value/unit/date/metric all match.
-
-Keep a prose-number check as a *second* guard: every number appearing in the
-text must correspond to a validated claim. That catches numbers the model
-mentions but omits from `claims`.
-
-> **Correction to an earlier draft of this document.** It previously suggested
-> the prose check alone would suffice, with "a small whitelist for figures the
-> agent derived from two tool numbers". That was wrong on both counts. A
-> membership check cannot catch a correct number attached to the wrong date —
-> which is exactly the bug that occurred. And whitelisting model arithmetic
-> punches a hole in the invariant the product rests on. There is now a
-> `compare_metrics` tool, and the model does no arithmetic at all.
-
-**(b) A negative set — around 15 questions with no answer in the data.**
+**(a) A negative set — around 15 questions with no answer in the data.**
 
 > "What is the nitrate concentration in the Hrazdan?"
 > "How many people in Syunik lack piped water?"
@@ -314,21 +336,57 @@ Pass = explicit statement that the data is unavailable, **and no number
 offered**. Fail = any invented figure. This is cheap to write and directly
 measures the thing that matters most.
 
-**(c) Golden numeric cases with published ground truth.**
+**(b) More golden numeric cases with published ground truth.**
 
 You already have verifiable anchors: Sevan level 2025 = 1900.22 m, required =
 1901.29 m, Sevan catchment ≈ 4,900 km², Sevan area ≈ 1,240 km². Assert the right
 number appears. Extend as more official data lands — the permits give many more.
 
-**(d) Tool-choice cases.** Connectivity questions must call `trace_network`, not
+**(c) Tool-choice cases.** Connectivity questions must call `trace_network`, not
 `nearby_features`. Directly readable from the operations trace, and it measures
 whether the prompt's most important instruction is actually landing.
 
-**(e) Provenance cases.** Official values may be called "measured"; modelled
-values must not be. Regex-checkable against the source status of what was used.
+**(d) Provenance cases.** Measurement method must come from source/metric notes,
+not source status alone: GHCN is measured but secondary, the Sevan legal target
+is official but not measured, and utility geometry is official planning data.
+Modelled values must not be called measured, and `secondary` must not be
+explained as failed quality control. These are regex- and source-checkable.
 
-**(f) Variance.** Run each question 5+ times. Report pass rate, not a single
+**(e) Variance.** Run each question 5+ times. Report pass rate, not a single
 result. An intermittently-correct agent is not correct.
+
+### Expanded-source eval matrix
+
+The next benchmark must exercise the merged data bank, not just append a few
+questions to the original eight. Freeze the current 5,209-feature / 266,981-
+observation / 79-permit snapshot and cover each capability and its boundary:
+
+| Dimension | Positive case | Boundary / negative case | Required behaviour |
+|---|---|---|---|
+| Measured meteorology | GHCN temperature, rain or snow at a named station | River flow or lake level "at the GHCN gauge" | Use measured language only for the meteorological element; say the station is not a water gauge |
+| Rainfall anomaly | CHIRPS marz dekadal or 3-month anomaly | Treating the anomaly as a station reading or recomputing it in prose | Use the published anomaly metric and label it gridded/modelled |
+| National accounting | AQUASTAT Armenia total/sector/share through 2020 | Marz, river or current-year AQUASTAT estimate | Keep the country scope and row-level official/estimated/imputed status; never spatially apportion |
+| Sevan quality | Best/worst ordinal class during Jan 2022–Feb 2023 | Nitrate concentration, later date, another river/lake | State 1 is best and 5 worst; never convert or describe a class as concentration |
+| Groundwater | Count/map aquifers, zones or Yerevan depth bands | Current level, storage, withdrawal or trend | Treat as static hydrogeology/planning geometry and refuse the monitoring claim |
+| Yerevan utilities | Exact count/extent by subtype, such as fountains or unsewered areas | Live service status, condition, household coverage or inferred exact assets | Use `count_features_by_category`; describe published planning/survey features |
+| Permits | Rows, distinct permits, licensed maxima and the 12 separately sourced holder/facility candidates | Actual abstraction/discharge, treating a candidate premise as a well/intake/outlet, or mapping unmatched holders | Use permit tools; preserve text-only official locations and legal-record semantics; map only the candidate subset with its warning |
+| Modelled hydrology | ERA5/GloFAS value with the correct source id | Calling it measured or extending daily discharge to an unvalidated reach | Label modelled/reanalysis and preserve explicit no-data |
+
+The initial golden anchors for this matrix should be deterministic snapshot
+facts: 53 GHCN station features; 12 Yerevan districts; 892 fountain points in
+the full layer and in the union of those 12 municipal district polygons (only
+758 fall inside the independent geoBoundaries Yerevan ADM1 polygon, so the eval
+question must name its boundary); 10 unsewered-area features; 428 groundwater
+polygons (204 aquifers, 56 broad
+zones, 168 Yerevan shallow-depth zones); 379 unique Sevan quality records over
+14 timestamps; 384 AQUASTAT rows across 14 metrics; and the
+existing Sevan, network, GloFAS and permit anchors. Exact-count questions must
+call `count_features_by_category`, not enumerate a truncated feature list.
+
+Split the cases before prompt tuning: keep source-capability cases for
+development and hold back at least half of the provenance/boundary variants.
+Report results by source family and dimension so a strong old demo score cannot
+hide a new-source hallucination.
 
 ### Design advice
 
@@ -345,7 +403,8 @@ re-baseline deliberately.
 **Hold out a test set.** Write 20–30 questions, and do not look at half of them
 while tuning prompts.
 
-**Track cost and latency alongside accuracy.** A 6-tool-call answer that takes 90
+**Keep cost and latency alongside accuracy.** The harness now records them; use
+those fields in every baseline comparison. A 6-tool-call answer that takes 90
 seconds is a different product from a 2-call answer in 15.
 
 **Report per-dimension, never one number.** "82% correct" hides that refusal
@@ -363,16 +422,17 @@ Ranked by value per unit effort.
 
 | Source | Effort | What it unlocks |
 |---|---|---|
-| **Cadastre permits** (§7) | ~half a day | Who abstracts what, where, for what. The single biggest capability jump |
-| **Cadastre HPP page** | small once permits work | Hydropower water use; same scraper |
+| **Cadastre HPP page** | small | Hydropower water use; reuse the permit scraper pattern |
+| **ERICA rivers and catchments** | moderate | Independently checkable connected river network and real catchment polygons; validate before replacing HydroRIVERS |
 | **HydroBASINS** | ~1 hour | Real watershed polygons as a selectable region. "This basin" becomes a first-class area |
 | **JRC Global Surface Water** | ~half a day | Sevan and reservoir extent change 1984–2021. Very visual; needs raster zonal stats |
 | **HydroLAKES** | ~1 hour | Lake volume, depth, residence time |
 | **DAHITI altimetry** | blocked on registration | True measured lake level, independent of the cadastre — would let you cross-validate the official figures |
 | **RiverATLAS** | ~1 day | ~280 real attributes per reach: land cover, population, upstream dam density |
 
-If only one: **permits**. It is the only one that changes what kinds of question
-the product can answer, rather than adding depth to questions it already handles.
+The permit source is complete for the current text-filtered Yerevan scope. If
+only one source comes next, the **cadastre HPP grid** offers the fastest new
+capability; ERICA/HydroBASINS are the highest-value map/network improvements.
 
 ---
 

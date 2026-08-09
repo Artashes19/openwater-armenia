@@ -4,7 +4,7 @@ import type { LayerName } from './types';
 
 export const LAYER_ORDER: LayerName[] = [
   'admin', 'districts', 'groundwater', 'reaches', 'rivers', 'lakes', 'reservoirs',
-  'utilities', 'settlements', 'stations', 'gauges',
+  'utilities', 'settlements', 'stations', 'gauges', 'permit_locations',
 ];
 
 export const LAYER_LABELS: Record<LayerName, string> = {
@@ -21,6 +21,7 @@ export const LAYER_LABELS: Record<LayerName, string> = {
   stations: 'Climate reference points',
   gauges: 'Weather stations (measured)',
   settlements: 'Towns & villages',
+  permit_locations: 'Permit holder candidates (not intakes)',
 };
 
 // Tuned for the OpenStreetMap basemap, which is light. The previous palette was
@@ -38,6 +39,7 @@ export const LAYER_COLORS: Record<LayerName, string> = {
   stations: '#c2410c',
   gauges: '#a16207',
   settlements: '#4b5563',
+  permit_locations: '#dc2626',
 };
 
 // The flow network is dense and unnamed, so it starts hidden; the named OSM
@@ -50,7 +52,7 @@ export const LAYER_COLORS: Record<LayerName, string> = {
 // 1,068 points cost ~1k vertices and the radius scales down to 1px at national
 // zoom, so they are cheap and unobtrusive.
 export const DEFAULT_HIDDEN: LayerName[] = [
-  'reaches', 'groundwater', 'utilities', 'districts',
+  'reaches', 'groundwater', 'utilities', 'districts', 'permit_locations',
 ];
 
 const ARMENIA_BOUNDS: [number, number, number, number] = [43.4, 38.8, 46.7, 41.4];
@@ -146,7 +148,8 @@ export async function createMap(
     new maplibregl.AttributionControl({
       customAttribution:
         'Basemap © OpenStreetMap contributors · Boundaries © geoBoundaries (CC BY) · '
-        + 'Hydrography © OpenStreetMap (ODbL) · Flow network © HydroSHEDS/HydroRIVERS · '
+        + 'Hydrography & permit-holder candidates © OpenStreetMap (ODbL) · '
+        + 'Flow network © HydroSHEDS/HydroRIVERS · '
         + 'Weather stations © NOAA GHCN · Rainfall © CHIRPS/WFP (CC BY) · '
         + 'Yerevan infrastructure © Yerevan Municipality · Groundwater © UNEP/GRID-Geneva · '
         + 'ERA5-Land/GloFAS via Open-Meteo (modelled) · Climate reference locations derived',
@@ -230,6 +233,7 @@ export async function createMap(
     'reaches-line', 'rivers-line', 'lakes-fill', 'reservoirs-fill',
     'utilities-fill', 'utilities-line', 'utilities-circle',
     'settlements-circle', 'stations-circle', 'gauges-circle',
+    'permit-locations-circle',
   ];
 
   map.on('click', (event) => {
@@ -373,6 +377,8 @@ function layerIdsFor(layer: LayerName): string[] {
       return ['districts-fill', 'districts-line'];
     case 'settlements':
       return ['settlements-circle'];
+    case 'permit_locations':
+      return ['permit-locations-circle'];
   }
 }
 
@@ -693,6 +699,21 @@ function addDataLayers(map: MapLibreMap): void {
       'circle-opacity': ['case', ['get', 'active'], 1, 0.4],
       'circle-stroke-color': '#ffffff',
       'circle-stroke-width': 1.2,
+    },
+  });
+
+  // These points locate matched companies/facilities, not wells or intakes.
+  // A hollow symbol keeps that uncertainty visible on the map itself.
+  map.addLayer({
+    id: 'permit-locations-circle',
+    type: 'circle',
+    source: 'permit_locations',
+    layout: { visibility: 'none' },
+    paint: {
+      'circle-radius': ['interpolate', ['linear'], ['zoom'], 8, 4, 12, 7, 15, 10],
+      'circle-color': 'rgba(255,123,114,0.2)',
+      'circle-stroke-color': LAYER_COLORS.permit_locations,
+      'circle-stroke-width': 2,
     },
   });
 }

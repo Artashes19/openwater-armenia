@@ -15,7 +15,7 @@ from shapely.geometry import mapping
 
 from ..context import ResolvedRegion
 from ..datastore import LAYER_FILES, DataStore
-from . import network, spatial, timeseries
+from . import network, permits, spatial, timeseries
 
 # Derived from the datastore's layer table, never written out by hand. This
 # list was previously duplicated here, and adding a layer silently left the
@@ -33,6 +33,7 @@ _REGION_DESC = (
 def tool_specs(store: DataStore) -> list[dict[str, Any]]:
     """OpenAI-style function definitions. Metric enum comes from real data."""
     metric_keys = sorted(store.metrics) or ["discharge_m3s"]
+    source_ids = sorted(store.sources)
 
     return [
         {
@@ -319,21 +320,134 @@ def tool_specs(store: DataStore) -> list[dict[str, Any]]:
         {
             "type": "function",
             "function": {
-                "name": "submit_answer",
+                "name": "search_permits",
                 "description": (
-                    "Deliver the final response. Call this exactly once, as your last "
-                    "action, after you have gathered evidence with the other tools. "
-                    "Do not call it before you have any evidence."
+                    "Search official water-use permit rows whose abstraction-location "
+                    "text identifies Yerevan. Use this to list permit holders, purposes, "
+                    "resources, validity dates or licensed quantities. A permit quantity "
+                    "is NOT actual withdrawal or consumption. Permit locations are "
+                    "text-only. Some rows return separately sourced candidate holder/"
+                    "facility feature ids; those are not verified intake points."
                 ),
                 "parameters": {
                     "type": "object",
                     "properties": {
+                        "holder_query": {"type": "string"},
+                        "purpose_query": {"type": "string"},
+                        "resource_type_query": {"type": "string"},
+                        "active_on": {
+                            "type": "string",
+                            "description": "Optional ISO date; return permits active on that date.",
+                        },
+                        "limit": {"type": "integer", "default": 50},
+                    },
+                    "required": [],
+                },
+            },
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "summarize_permits",
+                "description": (
+                    "Deterministically count and total registered Yerevan permit rows, "
+                    "optionally grouped by purpose, resource type, basin, holder, intake "
+                    "location or permit type. Totals are licensed maxima, NEVER actual use."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "group_by": {
+                            "type": "string",
+                            "enum": sorted(permits.GROUPABLE),
+                            "default": "purpose",
+                        },
+                        "holder_query": {"type": "string"},
+                        "purpose_query": {"type": "string"},
+                        "resource_type_query": {"type": "string"},
+                        "active_on": {
+                            "type": "string",
+                            "description": "Optional ISO date; summarize permits active on that date.",
+                        },
+                    },
+                    "required": [],
+                },
+            },
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "submit_answer",
+                "description": (
+                    "Deliver a final-response draft after gathering evidence. The backend "
+                    "accepts a fully grounded draft; if it returns validation errors, "
+                    "correct them and submit again. Do not call it before you have evidence."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "answer_status": {
+                            "type": "string",
+                            "enum": ["answered", "partial", "unavailable"],
+                            "description": (
+                                "answered when the request is supported, partial when only "
+                                "part is supported, unavailable when the required data is absent."
+                            ),
+                        },
                         "answer": {
                             "type": "string",
                             "description": (
                                 "Concise answer in plain prose. State numbers with units. "
                                 "Call observation values modelled or reanalysis, never measured."
                             ),
+                        },
+                        "claims": {
+                            "type": "array",
+                            "description": (
+                                "One entry for every numeric statement in the answer. Copy the "
+                                "complete tuple unchanged from a tool result's claimable_facts, "
+                                "then add a short statement expressing that one fact."
+                            ),
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "fact_id": {"type": "string"},
+                                    "operation_id": {"type": "string"},
+                                    "statement": {"type": "string"},
+                                    "entity_id": {"type": "string"},
+                                    "metric": {"type": "string"},
+                                    "statistic": {"type": "string"},
+                                    "value": {"type": "number"},
+                                    "unit": {"type": "string"},
+                                    "date": {"type": "string"},
+                                    "period_start": {"type": "string"},
+                                    "period_end": {"type": "string"},
+                                    "source_ids": {
+                                        "type": "array",
+                                        "items": {"type": "string", "enum": source_ids},
+                                    },
+                                },
+                                "required": [
+                                    "fact_id", "operation_id", "statement", "entity_id",
+                                    "metric", "statistic", "value", "unit", "date",
+                                    "period_start", "period_end", "source_ids",
+                                ],
+                            },
+                        },
+                        "data_gaps": {
+                            "type": "array",
+                            "description": (
+                                "Requested information the current data cannot supply. Empty only "
+                                "when the question is fully answerable."
+                            ),
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "requested_data": {"type": "string"},
+                                    "reason": {"type": "string"},
+                                },
+                                "required": ["requested_data", "reason"],
+                            },
                         },
                         "evidence": {
                             "type": "array",
@@ -384,7 +498,9 @@ def tool_specs(store: DataStore) -> list[dict[str, Any]]:
                             },
                         },
                     },
-                    "required": ["answer", "limitations"],
+                    "required": [
+                        "answer_status", "answer", "claims", "data_gaps", "limitations"
+                    ],
                 },
             },
         },
@@ -418,20 +534,42 @@ def list_available_data(store: DataStore) -> dict[str, Any]:
         ],
         "observation_time_range": store.observation_time_range(),
         "observation_count": int(len(store.observations)),
+        "permits": {
+            "row_count": len(store.permits),
+            "scope": "abstraction-location text identifies Yerevan",
+            "location_precision": "text_only",
+            "candidate_holder_locations": len(store.by_layer.get("permit_locations", [])),
+        },
         "features_with_observations": int(store.observations["feature_id"].nunique())
         if not store.observations.empty
         else 0,
         "sources": [s.model_dump(mode="json") for s in store.sources.values()],
         "notes": [
-            "Sources carry a status. 'official' means published by the Armenian "
-            "Ministry of Environment and may be called measured; 'secondary' means "
-            "modelled or crowd-sourced and must be called modelled, never measured.",
+            "Source status identifies publisher/provenance, not measurement method. "
+            "Official records include measurements, ordinal status classes, planning "
+            "geometry, national statistics and permits; these are not interchangeable. "
+            "Secondary sources include both measured GHCN weather observations and "
+            "modelled ERA5/GloFAS/CHIRPS series. Inspect the source and metric before "
+            "using words such as measured, modelled, official or licensed.",
             "The 'stations' layer is NOT a gauge network. Its positions are derived: "
             "real settlements placed on real rivers, carrying ERA5-Land model estimates "
             "for that position. Call them climate reference points, never gauges or "
             "monitoring stations.",
+            "The 'gauges' layer contains measured meteorological observations, not "
+            "river-flow or water-level gauges. Many stations are inactive and the "
+            "available metrics have different end dates.",
+            "Lake Sevan water quality is available only as ordinal classes (1 best, "
+            "5 worst) for January 2022 through February 2023; it contains no chemical "
+            "concentrations and cannot answer water-quality questions elsewhere.",
+            "Groundwater layers are static hydrogeology and Yerevan planning depth "
+            "bands, not a monitoring series; no current groundwater level, volume or "
+            "trend is available.",
             "Nothing in this dataset is simulated or synthetic.",
-            "No water quality, abstraction, permit or industrial data exists in this dataset.",
+            "The permit register gives licensed quantities, not actual abstraction, "
+            "consumption or monitored industrial discharge.",
+            "The permit_locations layer contains candidate company/facility matches "
+            "for only a subset of holders. These are not verified wells, intakes or "
+            "discharge outlets, and unmatched holders are withheld.",
         ],
     }
 
@@ -513,6 +651,26 @@ def dispatch(
     if name == "feature_details":
         return spatial.feature_details(store, arguments.get("feature_ids") or [])
 
+    if name == "search_permits":
+        return permits.search_permits(
+            store,
+            holder_query=arguments.get("holder_query"),
+            purpose_query=arguments.get("purpose_query"),
+            resource_type_query=arguments.get("resource_type_query"),
+            active_on=arguments.get("active_on"),
+            limit=int(arguments.get("limit", 50)),
+        )
+
+    if name == "summarize_permits":
+        return permits.summarize_permits(
+            store,
+            group_by=arguments.get("group_by", "purpose"),
+            holder_query=arguments.get("holder_query"),
+            purpose_query=arguments.get("purpose_query"),
+            resource_type_query=arguments.get("resource_type_query"),
+            active_on=arguments.get("active_on"),
+        )
+
     if name == "aggregate_timeseries":
         return timeseries.aggregate_timeseries(
             store,
@@ -575,6 +733,13 @@ TRACE_FORMATTERS: dict[str, Callable[[dict[str, Any], dict[str, Any]], str]] = {
         f"{int(r.get('radius_m', 0)) // 1000} km, found {r.get('count', 0)}"
     ),
     "feature_details": lambda a, r: f"Read details for {r.get('count', 0)} features",
+    "search_permits": lambda a, r: (
+        f"Searched Yerevan permit records and found {r.get('count', 0)} matching rows"
+    ),
+    "summarize_permits": lambda a, r: (
+        f"Summarized {r.get('permit_row_count', 0)} Yerevan permit rows by "
+        f"{r.get('group_by', 'purpose')}"
+    ),
     "trace_network": lambda a, r: (
         f"Traced {r.get('direction', 'upstream')} through {r.get('count', 0)} river reaches "
         f"({r.get('total_length_km', 0):.0f} km) and found "

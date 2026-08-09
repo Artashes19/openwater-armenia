@@ -6,7 +6,9 @@ backing can be swapped for PostGIS later without touching the agent or the API.
 """
 from __future__ import annotations
 
+import csv
 import json
+import hashlib
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Iterable
@@ -19,7 +21,7 @@ from shapely.ops import transform as shapely_transform
 from shapely.strtree import STRtree
 
 from .config import GEOGRAPHIC_CRS, METRIC_CRS, get_settings
-from .models import Feature, LayerName, Metric, Observation, Source
+from .models import Feature, LayerName, Metric, Permit, Source
 
 _TO_METRIC = Transformer.from_crs(GEOGRAPHIC_CRS, METRIC_CRS, always_xy=True)
 
@@ -35,6 +37,7 @@ LAYER_FILES: dict[LayerName, str] = {
     "utilities": "utilities.geojson",
     "districts": "districts.geojson",
     "settlements": "settlements.geojson",
+    "permit_locations": "permit_locations.geojson",
 }
 
 
@@ -50,6 +53,7 @@ class DataStore:
         self.by_layer: dict[str, list[Feature]] = {name: [] for name in LAYER_FILES}
         self.sources: dict[str, Source] = {}
         self.metrics: dict[str, Metric] = {}
+        self.permits: dict[str, Permit] = {}
         self.observations = pd.DataFrame()
 
         self._shapes: dict[str, BaseGeometry] = {}
@@ -69,6 +73,7 @@ class DataStore:
         self._load_metrics()
         self._load_features()
         self._load_observations()
+        self._load_permits()
         self._build_index()
         self._build_topology()
 
@@ -136,17 +141,67 @@ class DataStore:
         than an edit to a shared one, and a failed fetch cannot corrupt data
         that already loaded.
         """
-        columns = ["feature_id", "metric", "timestamp", "value", "unit", "source_id", "status"]
+        columns = [
+            "record_id", "feature_id", "metric", "timestamp", "value", "unit",
+            "source_id", "status",
+        ]
         frames = []
         for path in sorted(self.seed_dir.glob("observations*.csv")):
             frame = pd.read_csv(path, parse_dates=["timestamp"])
             # Keep NaN as NaN. A missing measurement must never become a zero.
             frame["value"] = pd.to_numeric(frame["value"], errors="coerce")
+            if "record_id" not in frame:
+                frame["record_id"] = frame.apply(_observation_record_id, axis=1)
             frames.append(frame[columns])
 
         self.observations = (
             pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(columns=columns)
         )
+        missing_ids = (
+            self.observations["record_id"].isna()
+            | self.observations["record_id"].astype(str).str.strip().eq("")
+        )
+        if missing_ids.any():
+            raise ValueError("Every observation source row must have a record_id.")
+        duplicated = self.observations["record_id"].duplicated(keep=False)
+        if duplicated.any():
+            examples = sorted(
+                self.observations.loc[duplicated, "record_id"].astype(str).unique()
+            )[:5]
+            raise ValueError(
+                "Observation record ids must be unique; duplicate id(s): "
+                + ", ".join(examples)
+                + ". Sources with multiple rows for one feature/metric/date must "
+                "supply their own stable record_id."
+            )
+
+    def _load_permits(self) -> None:
+        """Load permit records separately from observations.
+
+        Licensed quantities are not measurements and must never enter the
+        observation dataframe. CSV parsing is used here to preserve leading
+        zeroes in permit numbers.
+        """
+        numeric = {
+            "permitted_abstraction_m3_year",
+            "permitted_abstraction_l_s",
+            "permitted_discharge_m3_year",
+            "permitted_discharge_l_s",
+        }
+        nullable_text = {"use_location", "discharge_resource_name"}
+        for path in sorted(self.seed_dir.glob("permits*.csv")):
+            with path.open(newline="", encoding="utf-8") as handle:
+                for raw in csv.DictReader(handle):
+                    values: dict[str, Any] = dict(raw)
+                    values["id"] = values.pop("permit_id")
+                    for key in numeric:
+                        values[key] = float(values[key]) if values.get(key) else None
+                    for key in nullable_text:
+                        values[key] = values.get(key) or None
+                    permit = Permit(**values)
+                    if permit.id in self.permits:
+                        raise ValueError(f"Duplicate permit id '{permit.id}' in {path}.")
+                    self.permits[permit.id] = permit
 
     def _build_index(self) -> None:
         geoms: list[BaseGeometry] = []
@@ -176,6 +231,9 @@ class DataStore:
 
     def feature(self, feature_id: str) -> Feature | None:
         return self.features.get(feature_id)
+
+    def permit(self, permit_id: str) -> Permit | None:
+        return self.permits.get(permit_id)
 
     def layer_features(self, layers: Iterable[str] | None = None) -> list[Feature]:
         if layers is None:
@@ -214,6 +272,7 @@ class DataStore:
             "by_layer": {k: len(v) for k, v in self.by_layer.items()},
             "observations": int(len(self.observations)),
             "observations_by_status": by_status,
+            "permits": len(self.permits),
             "sources": len(self.sources),
             "metrics": sorted(self.metrics),
             "time_range": self.observation_time_range(),
@@ -232,3 +291,12 @@ class DataStore:
 @lru_cache(maxsize=1)
 def get_store() -> DataStore:
     return DataStore(get_settings().seed_dir)
+
+
+def _observation_record_id(row: pd.Series) -> str:
+    """Stable identity for a source row without coupling it to file ordering."""
+    timestamp = pd.Timestamp(row["timestamp"]).date().isoformat()
+    identity = "\x1f".join(
+        str(row[key]) for key in ("feature_id", "metric", "source_id")
+    ) + "\x1f" + timestamp
+    return "obs:" + hashlib.sha256(identity.encode("utf-8")).hexdigest()[:20]

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
+from time import perf_counter
 from typing import Any
 
 import httpx
@@ -16,6 +17,16 @@ from pydantic import BaseModel, Field
 from .config import Settings, get_settings
 from .context import MapContext, ResolvedRegion, resolve_region
 from .datastore import DataStore
+from .grounding import (
+    AnswerStatus,
+    DataGap,
+    GroundingSummary,
+    NumericClaim,
+    OperationRecord,
+    build_operation_record,
+    model_tool_result,
+    validate_claims,
+)
 from .mapactions import validate_actions
 from .tools.registry import dispatch, format_trace, tool_specs
 
@@ -75,36 +86,69 @@ say "official" and "measured". Cite them in preference to anything modelled.
 rainfall as a percentage of that normal (100 = normal). Use them to say whether \
 a wet or dry spell is UNUSUAL. Never compute a baseline yourself from the \
 three years of ERA5 in this snapshot.
+- WATER-QUALITY STATUS: water_quality_class is available only for Lake Sevan, \
+from January 2022 through February 2023. It is an official ORDINAL status class \
+where 1 is best and 5 is worst, across multiple monitoring points and depths. \
+It is not a concentration or laboratory measurement, and an average class must \
+not be presented as one. Report its date range and best/worst classes explicitly; \
+do not generalise it to other lakes, rivers, years or chemical parameters.
 - NATIONAL TOTALS: AQUASTAT water withdrawal, renewable resources and water \
-stress are COUNTRY figures. Never apportion them to a marz or a river.
+stress are COUNTRY figures through 2020. Never apportion them to a marz or a \
+river. Individual rows may be official, estimated or imputed; do not flatten \
+those row-level statuses into "all officially measured".
 - CITY INFRASTRUCTURE: the `utilities` and `districts` layers cover YEREVAN \
 ONLY, and are general-plan schematic outlines rather than a live asset \
 register. Counts describe what the plan maps, not every pipe in the city — say \
 so. The sewerage subtypes distinguish sewered-and-connected, sewered-but-not- \
 connected and unsewered areas.
-- SUBSURFACE: the `groundwater` layer says WHERE groundwater is and what rock \
-holds it. It carries no level, volume or trend, and it is undated. Never infer \
-how much groundwater there is, or whether it is declining, from it. Its \
-`aquifer` polygons and `zone` boundary lines are different things and must not \
-be counted together.
-- REAL BUT MODELLED: precipitation (ERA5-Land reanalysis) and daily discharge \
-(GloFAS). Physical model output constrained by observations, not gauge \
-readings. Legitimate evidence about real conditions — report them as real — but \
-say "modelled" or "reanalysis", never "measured", and note that they smooth \
-local extremes.
+- SUBSURFACE: the `groundwater` layer combines undated national aquifer polygons \
+and structural zone lines with Yerevan general-plan shallow-depth bands. It has \
+no monitoring time series, current level, volume or trend. Never infer how much \
+groundwater there is, its level now, or whether it is declining. Count `aquifer`, \
+`zone` and `shallow_zone` separately.
+- MODELLED SERIES: ERA5-Land precipitation at derived climate points, GloFAS \
+daily discharge and CHIRPS marz rainfall are modelled/reanalysis or gridded \
+estimates, not gauge readings. Report them as real but say "modelled", \
+"reanalysis" or "gridded estimate", never "measured", and note that they smooth \
+local extremes. By contrast, GHCN weather-station observations are measured \
+even though their source catalogue status is secondary.
+- SOURCE STATUS IS PROVENANCE, NOT METHOD OR QUALITY CONTROL: `official` means \
+the responsible authority publishes the source, `secondary` means the dataset \
+arrives through another published source or compilation, and `derived` means \
+this project computed it. None of those labels alone says measured, modelled, \
+high quality or low quality. Never invent a reason for a status. In particular, \
+GHCN's `secondary` label does NOT mean the readings failed NOAA quality control; \
+the importer drops records carrying a NOAA quality flag.
+- OFFICIAL PERMITS: the Yerevan permit register records what a holder is legally \
+licensed to abstract or discharge, not what was actually withdrawn, consumed, \
+used, wasted or discharged. Always say "permitted" or "licensed" before a \
+quantity. Permit locations are official free text with no coordinates; never \
+invent a point or imply precise intake placement. The `permit_locations` layer \
+contains a small, separately sourced subset of named company/facility matches. \
+They are candidate holder locations, NOT verified wells, intakes, discharge \
+outlets or evidence of actual use. `search_permits` returns candidate feature ids \
+when available; you may highlight those only if you call them holder/facility \
+candidates and state that unmatched permits are withheld. Use search_permits for \
+rows and summarize_permits for counts or totals.
+For "current" or "active" permits, pass active_on equal to the permit snapshot \
+date supplied in CURRENT MAP STATE so future or expired rows are not mixed in.
 Nothing in this dataset is simulated or synthetic. Do not describe it as such.
-Check a value's source status before characterising it; official and modelled \
-values sit side by side and must not be blurred together.
+Check both source provenance and the metric/source notes before characterising \
+a value; official, measured, modelled, legal and planning records sit side by \
+side and must not be blurred together.
 
 THE LAW ON LAKE SEVAN
 The metric lake_level_required_m is the level the Law on Lake Sevan sets as \
 that year's target. It is an official legal requirement, not a measurement. \
 Never group it with the observed lake level as "both measurements" or "both \
 measured figures": describe the actual level as the official measurement and \
-the required level as the official legal target. Comparing the two \
-against lake_level_m for the same year states a compliance shortfall or \
-surplus, which is a fact worth reporting plainly when Sevan comes up. Do not \
-attribute the gap to any cause — the data says what the gap is, not why.
+the required level as the official legal target. Comparing the official \
+measurement with the legal target for the same year states a compliance shortfall or \
+surplus, which is a fact worth reporting plainly when Sevan comes up. The two \
+operands are officially published, but the difference is computed by this \
+project's deterministic tool. Never say the gap itself is officially recorded \
+or separately published. Do not attribute the gap to any cause — the data says \
+what the gap is, not why.
 
 CONNECTIVITY IS NOT PROXIMITY — this distinction matters more than any other
 - nearby_features answers "how far apart". Distance alone implies NOTHING about \
@@ -129,12 +173,25 @@ producing a confident answer.
 - Always cite source ids in your evidence. Copy each source id exactly, character \
 for character, from a tool result. Never type one from memory, shorten it or \
 invent an alias; an inexact source id is invalid and will be removed.
+- Every numeric statement in the answer must have one entry in 'claims'. Choose \
+the exact fact from a tool result's 'claimable_facts', copy all of its fields \
+unchanged, and add a short statement expressing that one fact. If a number has no \
+claimable fact, do not say it. One sentence with three numbers needs three claims.
+- For "below", "above", "increase", "decline", or similar directional wording, \
+prefer an explicit absolute_difference fact when one is available. If only a \
+signed difference, change, or slope fact exists, keep its signed value unchanged \
+in the claim tuple; the statement may express the positive magnitude together \
+with its direction, such as "1.07 m below".
 
 FINISHING
-When you have enough evidence, call submit_answer exactly once. It must include \
-the answer, the evidence with source ids, the limitations, and the map actions \
-that show the result. Do not describe your reasoning process — the interface \
-already shows the user a short trace of the operations you ran.
+When you have enough evidence, call submit_answer. It must include \
+the answer status, answer, claims, data gaps, evidence with source ids, \
+limitations, and map actions that show the result. Use 'unavailable' when the \
+requested data does not exist and name it in data_gaps; use 'partial' when only \
+part of the question can be answered. The backend may reject a draft whose \
+numbers are not grounded; follow its error, correct the draft or gather a \
+missing fact with a deterministic tool, and submit again. Do not describe your reasoning process — \
+the interface already shows the user a short trace of the operations you ran.
 """
 
 
@@ -145,16 +202,23 @@ class Evidence(BaseModel):
 
 
 class AgentResponse(BaseModel):
+    answer_status: AnswerStatus = "answered"
     answer: str
+    claims: list[NumericClaim] = Field(default_factory=list)
+    data_gaps: list[DataGap] = Field(default_factory=list)
     evidence: list[Evidence] = Field(default_factory=list)
     limitations: list[str] = Field(default_factory=list)
     operations: list[str] = Field(default_factory=list)
+    operation_records: list[OperationRecord] = Field(default_factory=list)
+    grounding: GroundingSummary = Field(default_factory=GroundingSummary)
     map_actions: list[dict[str, Any]] = Field(default_factory=list)
     sources: list[dict[str, Any]] = Field(default_factory=list)
     region: dict[str, Any] = Field(default_factory=dict)
     warnings: list[str] = Field(default_factory=list)
     model: str = ""
     tool_call_count: int = 0
+    latency_ms: float = 0.0
+    model_usage: dict[str, float | int] = Field(default_factory=dict)
 
 
 class AgentError(RuntimeError):
@@ -183,6 +247,11 @@ def describe_map_context(context: MapContext, region: ResolvedRegion, store: Dat
         "time_range": context.time_range.model_dump() if context.time_range else None,
         "available_layers": {k: len(v) for k, v in store.by_layer.items()},
         "available_metrics": sorted(store.metrics),
+        "available_permit_rows": len(store.permits),
+        "permit_snapshot_date": (
+            max(permit.retrieved_at for permit in store.permits.values()).isoformat()
+            if store.permits else None
+        ),
         "observation_time_range": store.observation_time_range(),
     }
     return "CURRENT MAP STATE\n" + json.dumps(payload, ensure_ascii=False, indent=2)
@@ -194,6 +263,7 @@ class DeepSeekAgent:
         self.settings = settings or get_settings()
 
     async def ask(self, question: str, context: MapContext) -> AgentResponse:
+        run_started = perf_counter()
         settings = self.settings
         if not settings.agent_configured:
             raise AgentError(
@@ -214,18 +284,29 @@ class DeepSeekAgent:
         ]
 
         operations: list[str] = []
+        operation_records: list[OperationRecord] = []
         used_source_ids: set[str] = set()
         # Every raw tool result from this run, kept so an evaluator can check
         # that each number in the prose actually came from a computation. The
         # formatted `operations` strings are for humans and are lossy.
         self.tool_results: list[dict[str, Any]] = []
+        model_usage: dict[str, float | int] = {}
         tool_call_count = 0
         answer_payload: dict[str, Any] | None = None
         fallback_text = ""
+        grounding_rejections: list[str] = []
+        base_rounds = settings.agent_max_tool_rounds
+        max_rounds = base_rounds + settings.agent_answer_repair_rounds
 
         async with httpx.AsyncClient(timeout=settings.agent_timeout_seconds) as client:
-            for round_index in range(settings.agent_max_tool_rounds):
-                message = await self._chat(client, messages, specs)
+            for round_index in range(max_rounds):
+                # Extra rounds exist only to repair a draft the deterministic
+                # grounding gate rejected. Normal investigations keep their
+                # existing model-round budget.
+                if round_index >= base_rounds and not grounding_rejections:
+                    break
+                message, usage = await self._chat(client, messages, specs)
+                _merge_usage(model_usage, usage)
                 messages.append(message)
 
                 tool_calls = message.get("tool_calls") or []
@@ -239,12 +320,50 @@ class DeepSeekAgent:
                     tool_call_count += 1
 
                     if name == "submit_answer":
-                        answer_payload = arguments
+                        errors = _submission_grounding_errors(
+                            arguments, operation_records
+                        )
+                        if not errors:
+                            answer_payload = arguments
+                            break
+
+                        grounding_rejections = errors
+                        operations.append(
+                            "Rejected an ungrounded draft answer for correction"
+                        )
+                        messages.append(
+                            {
+                                "role": "tool",
+                                "tool_call_id": call["id"],
+                                "content": json.dumps(
+                                    {
+                                        "accepted": False,
+                                        "errors": errors,
+                                        "instruction": (
+                                            "Remove unsupported numeric text or obtain the "
+                                            "needed fact with a deterministic tool. Copy every "
+                                            "claimable_facts tuple exactly, then submit again."
+                                        ),
+                                    },
+                                    ensure_ascii=False,
+                                ),
+                            }
+                        )
                         break
 
+                    operation_id = f"op-{len(operation_records) + 1}"
+                    operation_started = perf_counter()
                     result = dispatch(
                         name, arguments, self.store, region, context.visible_layers
                     )
+                    record = build_operation_record(
+                        operation_id,
+                        name,
+                        arguments,
+                        result,
+                        elapsed_ms=(perf_counter() - operation_started) * 1000.0,
+                    )
+                    operation_records.append(record)
                     used_source_ids.update(result.get("source_ids") or [])
                     self.tool_results.append({"tool": name, "arguments": arguments, "result": result})
                     operations.append(format_trace(name, arguments, result))
@@ -252,16 +371,18 @@ class DeepSeekAgent:
                         {
                             "role": "tool",
                             "tool_call_id": call["id"],
-                            "content": json.dumps(result, ensure_ascii=False, default=str),
+                            "content": json.dumps(
+                                model_tool_result(record), ensure_ascii=False, default=str
+                            ),
                         }
                     )
 
                 if answer_payload is not None:
                     break
 
-                if round_index == settings.agent_max_tool_rounds - 1:
+                if round_index == max_rounds - 1:
                     operations.append(
-                        f"Stopped after {settings.agent_max_tool_rounds} tool rounds"
+                        f"Stopped after {max_rounds} model rounds"
                     )
 
             # Out of rounds with nothing submitted. Returning "the agent did not
@@ -279,19 +400,65 @@ class DeepSeekAgent:
                         "plainly in limitations what you could not finish checking."
                     ),
                 })
-                final = await self._chat(client, messages, specs)
+                final, usage = await self._chat(client, messages, specs)
+                _merge_usage(model_usage, usage)
                 for call in final.get("tool_calls") or []:
                     if call["function"]["name"] == "submit_answer":
-                        answer_payload = _parse_arguments(call["function"].get("arguments"))
                         tool_call_count += 1
+                        candidate = _parse_arguments(
+                            call["function"].get("arguments")
+                        )
+                        errors = _submission_grounding_errors(
+                            candidate, operation_records
+                        )
+                        if errors:
+                            grounding_rejections = errors
+                            operations.append(
+                                "Rejected an ungrounded final partial answer"
+                            )
+                        else:
+                            answer_payload = candidate
                         break
-                if answer_payload is None:
+                if answer_payload is None and not grounding_rejections:
                     fallback_text = (final.get("content") or "").strip()
                 if answer_payload or fallback_text:
                     operations.append("Answered from partial results after running out of tool rounds")
 
+        if answer_payload is None and grounding_rejections:
+            # Never return the invalid draft. This is intentionally a plain,
+            # number-free partial answer so the safety invariant still holds
+            # even if the model cannot repair its submission within budget.
+            answer_payload = {
+                "answer_status": "partial",
+                "answer": (
+                    "I could not produce a fully grounded answer from the available data."
+                ),
+                "claims": [],
+                "data_gaps": [
+                    {
+                        "requested_data": "a fully grounded response",
+                        "reason": (
+                            "The draft answer failed deterministic numeric-claim validation."
+                        ),
+                    }
+                ],
+                "evidence": [],
+                "limitations": [
+                    "Unsupported numeric statements were withheld from the response."
+                ],
+                "map_actions": [],
+            }
+
         return self._build_response(
-            answer_payload, fallback_text, operations, used_source_ids, region, tool_call_count
+            answer_payload,
+            fallback_text,
+            operations,
+            operation_records,
+            used_source_ids,
+            region,
+            tool_call_count,
+            latency_ms=(perf_counter() - run_started) * 1000.0,
+            model_usage=model_usage,
         )
 
     async def _chat(
@@ -299,7 +466,7 @@ class DeepSeekAgent:
         client: httpx.AsyncClient,
         messages: list[dict[str, Any]],
         specs: list[dict[str, Any]],
-    ) -> dict[str, Any]:
+    ) -> tuple[dict[str, Any], dict[str, Any]]:
         settings = self.settings
         body: dict[str, Any] = {
             "model": settings.deepseek_model,
@@ -329,16 +496,20 @@ class DeepSeekAgent:
         payload = response.json()
         if "choices" not in payload:
             raise AgentError(f"Unexpected response from model endpoint: {payload}")
-        return payload["choices"][0]["message"]
+        usage = payload.get("usage") if isinstance(payload.get("usage"), dict) else {}
+        return payload["choices"][0]["message"], usage
 
     def _build_response(
         self,
         answer_payload: dict[str, Any] | None,
         fallback_text: str,
         operations: list[str],
+        operation_records: list[OperationRecord],
         used_source_ids: set[str],
         region: ResolvedRegion,
         tool_call_count: int,
+        latency_ms: float = 0.0,
+        model_usage: dict[str, float | int] | None = None,
     ) -> AgentResponse:
         warnings: list[str] = []
 
@@ -349,10 +520,39 @@ class DeepSeekAgent:
             )
             answer_payload = {
                 "answer": fallback_text or "The agent did not produce an answer.",
+                "answer_status": "partial",
+                "claims": [],
+                "data_gaps": [],
                 "evidence": [],
                 "limitations": ["The agent did not report its limitations."],
                 "map_actions": [],
             }
+
+        answer = str(answer_payload.get("answer") or "").strip() or "No answer produced."
+
+        status_raw = str(answer_payload.get("answer_status") or "answered")
+        if status_raw not in {"answered", "partial", "unavailable"}:
+            warnings.append(f"Unknown answer status '{status_raw}'; treated as partial.")
+            status_raw = "partial"
+        answer_status: AnswerStatus = status_raw  # type: ignore[assignment]
+
+        data_gaps: list[DataGap] = []
+        for raw in answer_payload.get("data_gaps") or []:
+            if not isinstance(raw, dict):
+                continue
+            requested = str(raw.get("requested_data") or "").strip()
+            reason = str(raw.get("reason") or "").strip()
+            if requested and reason:
+                data_gaps.append(DataGap(requested_data=requested, reason=reason))
+        if answer_status == "unavailable" and not data_gaps:
+            warnings.append("Answer status is unavailable but no structured data gap was reported.")
+
+        claims, grounding, claim_warnings = validate_claims(
+            answer_payload.get("claims"), operation_records, answer
+        )
+        warnings.extend(claim_warnings)
+        for claim in claims:
+            used_source_ids.update(claim.source_ids)
 
         evidence: list[Evidence] = []
         for raw in answer_payload.get("evidence") or []:
@@ -398,16 +598,23 @@ class DeepSeekAgent:
             )
 
         return AgentResponse(
-            answer=str(answer_payload.get("answer") or "").strip() or "No answer produced.",
+            answer_status=answer_status,
+            answer=answer,
+            claims=claims,
+            data_gaps=data_gaps,
             evidence=evidence,
             limitations=limitations,
             operations=operations,
+            operation_records=operation_records,
+            grounding=grounding,
             map_actions=actions,
             sources=sources,
             region={"origin": region.origin, "label": region.label},
             warnings=warnings,
             model=self.settings.deepseek_model,
             tool_call_count=tool_call_count,
+            latency_ms=round(float(latency_ms), 3),
+            model_usage=model_usage or {},
         )
 
 
@@ -422,6 +629,47 @@ def _parse_arguments(raw: Any) -> dict[str, Any]:
     except json.JSONDecodeError:
         log.warning("Could not parse tool arguments: %r", raw)
         return {}
+
+
+def _merge_usage(
+    total: dict[str, float | int],
+    usage: dict[str, Any],
+    prefix: str = "",
+) -> None:
+    """Add and flatten numeric usage fields across provider/model rounds."""
+    for key, value in usage.items():
+        field = f"{prefix}.{key}" if prefix else key
+        if isinstance(value, dict):
+            _merge_usage(total, value, field)
+            continue
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            continue
+        total[field] = total.get(field, 0) + value
+
+
+def _submission_grounding_errors(
+    payload: dict[str, Any], operations: list[OperationRecord]
+) -> list[str]:
+    """Return machine-actionable reasons a draft cannot cross the safety gate."""
+    answer = str(payload.get("answer") or "").strip()
+    _, _, errors = validate_claims(payload.get("claims"), operations, answer)
+
+    status = str(payload.get("answer_status") or "")
+    if status not in {"answered", "partial", "unavailable"}:
+        errors.append(f"answer_status {status!r} is invalid")
+    if status == "unavailable":
+        gaps = payload.get("data_gaps")
+        valid_gaps = [
+            gap for gap in gaps or []
+            if isinstance(gap, dict)
+            and str(gap.get("requested_data") or "").strip()
+            and str(gap.get("reason") or "").strip()
+        ]
+        if not valid_gaps:
+            errors.append(
+                "answer_status is unavailable but no complete data_gaps entry was supplied"
+            )
+    return errors
 
 
 def _explain_http_error(response: httpx.Response, settings: Settings) -> str:

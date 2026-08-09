@@ -1,0 +1,599 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "id": "permit-holder-location:e07b5189e7d34c83",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          44.5636447,
+          40.2252464
+        ]
+      },
+      "properties": {
+        "id": "permit-holder-location:e07b5189e7d34c83",
+        "kind": "permit_location",
+        "layer": "permit_locations",
+        "name": "«Ավանի աղի կոմբինատ»(ՓԲԸ) — candidate facility",
+        "name_hy": "«Ավանի աղի կոմբինատ»(ՓԲԸ)",
+        "holder_name": "«Ավանի աղի կոմբինատ»(ՓԲԸ)",
+        "permit_ids": [
+          "permit:5b128ba9c555a1f4"
+        ],
+        "permit_numbers": [
+          "322"
+        ],
+        "permit_row_count": 1,
+        "intake_locations_text": [
+          "Երևան Երևան"
+        ],
+        "purposes": [
+          "Արդյունաբերական"
+        ],
+        "total_permitted_abstraction_m3_year": 112024.0,
+        "total_permitted_discharge_m3_year": 97143.2,
+        "location_precision": "named_feature_centroid",
+        "location_basis": "company_or_facility_name_match",
+        "represents": "candidate company/facility location; not a verified water intake",
+        "warning": "Do not interpret this point as the location of a well, intake, discharge outlet or actual water use.",
+        "match_score": 1.08,
+        "name_similarity": 1.0,
+        "district_match": "",
+        "candidate_name": "Ավանի Աղի Կոմբինատ",
+        "candidate_type": "landuse/industrial",
+        "candidate_address": "Ավանի Աղի Կոմբինատ, Ավան, Երևան, Հայաստան",
+        "osm_type": "way",
+        "osm_id": 1214769954,
+        "osm_url": "https://www.openstreetmap.org/way/1214769954",
+        "permit_source_id": "src-swcadastre-permits",
+        "source_id": "src-osm-permit-holder-locations"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "permit-holder-location:1588d499f9748bc8",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          44.5155624,
+          40.1914243
+        ]
+      },
+      "properties": {
+        "id": "permit-holder-location:1588d499f9748bc8",
+        "kind": "permit_location",
+        "layer": "permit_locations",
+        "name": "«Գաֆէսճեան թանգարան»(ՀԻՄՆԱԴՐԱՄ) հիմնադրամ — candidate facility",
+        "name_hy": "«Գաֆէսճեան թանգարան»(ՀԻՄՆԱԴՐԱՄ) հիմնադրամ",
+        "holder_name": "«Գաֆէսճեան թանգարան»(ՀԻՄՆԱԴՐԱՄ) հիմնադրամ",
+        "permit_ids": [
+          "permit:604ef39a78c74e12"
+        ],
+        "permit_numbers": [
+          "0405"
+        ],
+        "permit_row_count": 1,
+        "intake_locations_text": [
+          "Երևան Կենտրոն"
+        ],
+        "purposes": [
+          "ոռոգում"
+        ],
+        "total_permitted_abstraction_m3_year": 86160.0,
+        "total_permitted_discharge_m3_year": null,
+        "location_precision": "named_feature_point",
+        "location_basis": "company_or_facility_name_match",
+        "represents": "candidate company/facility location; not a verified water intake",
+        "warning": "Do not interpret this point as the location of a well, intake, discharge outlet or actual water use.",
+        "match_score": 1.2,
+        "name_similarity": 1.0,
+        "district_match": "Կենտրոն",
+        "candidate_name": "Գաֆեսջյանի արվեստի կենտրոն",
+        "candidate_type": "tourism/museum",
+        "candidate_address": "Գաֆեսջյանի արվեստի կենտրոն, 10, Թամանյանի փողոց, Կենտրոն, Երևան, 0009, Հայաստան",
+        "osm_type": "node",
+        "osm_id": 984598940,
+        "osm_url": "https://www.openstreetmap.org/node/984598940",
+        "permit_source_id": "src-swcadastre-permits",
+        "source_id": "src-osm-permit-holder-locations"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "permit-holder-location:f4458c1b9c650b8c",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          44.502595,
+          40.1458249
+        ]
+      },
+      "properties": {
+        "id": "permit-holder-location:f4458c1b9c650b8c",
+        "kind": "permit_location",
+        "layer": "permit_locations",
+        "name": "«Գրանդ Տոբակո»(ՍՊԸ) — candidate facility",
+        "name_hy": "«Գրանդ Տոբակո»(ՍՊԸ)",
+        "holder_name": "«Գրանդ Տոբակո»(ՍՊԸ)",
+        "permit_ids": [
+          "permit:517e5d60cb2b9fb4"
+        ],
+        "permit_numbers": [
+          "144"
+        ],
+        "permit_row_count": 1,
+        "intake_locations_text": [
+          "Երևան Երևան"
+        ],
+        "purposes": [
+          "Արդյունաբերական / Ոռոգում"
+        ],
+        "total_permitted_abstraction_m3_year": 257686.0,
+        "total_permitted_discharge_m3_year": 215270.0,
+        "location_precision": "named_feature_centroid",
+        "location_basis": "company_or_facility_name_match",
+        "represents": "candidate company/facility location; not a verified water intake",
+        "warning": "Do not interpret this point as the location of a well, intake, discharge outlet or actual water use.",
+        "match_score": 1.08,
+        "name_similarity": 1.0,
+        "district_match": "",
+        "candidate_name": "Grand tobako",
+        "candidate_type": "landuse/industrial",
+        "candidate_address": "Grand tobako, Շենգավիթ, Երևան, Հայաստան",
+        "osm_type": "way",
+        "osm_id": 217590546,
+        "osm_url": "https://www.openstreetmap.org/way/217590546",
+        "permit_source_id": "src-swcadastre-permits",
+        "source_id": "src-osm-permit-holder-locations"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "permit-holder-location:b091311dca6fd57c",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          44.5016821,
+          40.1441681
+        ]
+      },
+      "properties": {
+        "id": "permit-holder-location:b091311dca6fd57c",
+        "kind": "permit_location",
+        "layer": "permit_locations",
+        "name": "«Գրանդ Քենդի»(ՍՊԸ) — candidate facility",
+        "name_hy": "«Գրանդ Քենդի»(ՍՊԸ)",
+        "holder_name": "«Գրանդ Քենդի»(ՍՊԸ)",
+        "permit_ids": [
+          "permit:2b376b42785b8497"
+        ],
+        "permit_numbers": [
+          "148"
+        ],
+        "permit_row_count": 1,
+        "intake_locations_text": [
+          "Երևան Շենգավիթ"
+        ],
+        "purposes": [
+          "Արդյունաբերական"
+        ],
+        "total_permitted_abstraction_m3_year": 43351.0,
+        "total_permitted_discharge_m3_year": 810675.0,
+        "location_precision": "named_feature_centroid",
+        "location_basis": "company_or_facility_name_match",
+        "represents": "candidate company/facility location; not a verified water intake",
+        "warning": "Do not interpret this point as the location of a well, intake, discharge outlet or actual water use.",
+        "match_score": 1.2,
+        "name_similarity": 1.0,
+        "district_match": "Շենգավիթ",
+        "candidate_name": "Grand Candy",
+        "candidate_type": "landuse/industrial",
+        "candidate_address": "Grand Candy, Շենգավիթ, Երևան, Հայաստան",
+        "osm_type": "way",
+        "osm_id": 217590545,
+        "osm_url": "https://www.openstreetmap.org/way/217590545",
+        "permit_source_id": "src-swcadastre-permits",
+        "source_id": "src-osm-permit-holder-locations"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "permit-holder-location:9b8f5a468f8cafb7",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          44.5010677,
+          40.1736325
+        ]
+      },
+      "properties": {
+        "id": "permit-holder-location:9b8f5a468f8cafb7",
+        "kind": "permit_location",
+        "layer": "permit_locations",
+        "name": "«Երևանի Արարատ կոնյակի-գինու-օղու կոմբինատ»(ԲԲԸ) — candidate facility",
+        "name_hy": "«Երևանի Արարատ կոնյակի-գինու-օղու կոմբինատ»(ԲԲԸ)",
+        "holder_name": "«Երևանի Արարատ կոնյակի-գինու-օղու կոմբինատ»(ԲԲԸ)",
+        "permit_ids": [
+          "permit:aec2e18c634c0f78",
+          "permit:3f29523a2eea4ff2"
+        ],
+        "permit_numbers": [
+          "0328",
+          "260"
+        ],
+        "permit_row_count": 2,
+        "intake_locations_text": [
+          "Երևան Կենտրոն",
+          "Երևան Կենտրոն ; Երևան Կենտրոն"
+        ],
+        "purposes": [
+          "Արդյունաբերական",
+          "Արդյունաբերական / Ոռոգում"
+        ],
+        "total_permitted_abstraction_m3_year": 858027.0,
+        "total_permitted_discharge_m3_year": 918588.0,
+        "location_precision": "named_feature_centroid",
+        "location_basis": "company_or_facility_name_match",
+        "represents": "candidate company/facility location; not a verified water intake",
+        "warning": "Do not interpret this point as the location of a well, intake, discharge outlet or actual water use.",
+        "match_score": 1.2,
+        "name_similarity": 1.0,
+        "district_match": "Կենտրոն",
+        "candidate_name": "Երեվանի Արարատ Կոնյակի-Գինու-Օղու Կոմբինատ",
+        "candidate_type": "building/industrial",
+        "candidate_address": "Երեվանի Արարատ Կոնյակի-Գինու-Օղու Կոմբինատ, 9, Արգիշտի փողոց, Կենտրոն, Երևան, 0015, Հայաստան",
+        "osm_type": "way",
+        "osm_id": 474177532,
+        "osm_url": "https://www.openstreetmap.org/way/474177532",
+        "permit_source_id": "src-swcadastre-permits",
+        "source_id": "src-osm-permit-holder-locations"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "permit-holder-location:2770dcf45692ec06",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          44.4895151,
+          40.1714958
+        ]
+      },
+      "properties": {
+        "id": "permit-holder-location:2770dcf45692ec06",
+        "kind": "permit_location",
+        "layer": "permit_locations",
+        "name": "«Երևանի գարեջուր»(ՓԲԸ) — candidate facility",
+        "name_hy": "«Երևանի գարեջուր»(ՓԲԸ)",
+        "holder_name": "«Երևանի գարեջուր»(ՓԲԸ)",
+        "permit_ids": [
+          "permit:44122899a5c0117d"
+        ],
+        "permit_numbers": [
+          "484"
+        ],
+        "permit_row_count": 1,
+        "intake_locations_text": [
+          "Երևան Կենտրոն ; Երևան Կենտրոն"
+        ],
+        "purposes": [
+          "Արդյունաբերական"
+        ],
+        "total_permitted_abstraction_m3_year": 67959.0,
+        "total_permitted_discharge_m3_year": 362969.0,
+        "location_precision": "named_feature_point",
+        "location_basis": "company_or_facility_name_match",
+        "represents": "candidate company/facility location; not a verified water intake",
+        "warning": "Do not interpret this point as the location of a well, intake, discharge outlet or actual water use.",
+        "match_score": 1.02,
+        "name_similarity": 0.82,
+        "district_match": "Կենտրոն",
+        "candidate_name": "\"ԵՐԵՎԱՆԻ ԳԱՐԵՋՈՒՐ\" ՓԲԸ",
+        "candidate_type": "office/company",
+        "candidate_address": "\"ԵՐԵՎԱՆԻ ԳԱՐԵՋՈՒՐ\" ՓԲԸ, 8, Ադմիրալ Իսակովի պողոտա, Կենտրոն, Երևան, 0082, Հայաստան",
+        "osm_type": "node",
+        "osm_id": 6819100384,
+        "osm_url": "https://www.openstreetmap.org/node/6819100384",
+        "permit_source_id": "src-swcadastre-permits",
+        "source_id": "src-osm-permit-holder-locations"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "permit-holder-location:7808291bd3b3c623",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          44.5515364,
+          40.1947137
+        ]
+      },
+      "properties": {
+        "id": "permit-holder-location:7808291bd3b3c623",
+        "kind": "permit_location",
+        "layer": "permit_locations",
+        "name": "«Երևանի կենդանաբանական այգի»(ՀՈԱԿ) — candidate facility",
+        "name_hy": "«Երևանի կենդանաբանական այգի»(ՀՈԱԿ)",
+        "holder_name": "«Երևանի կենդանաբանական այգի»(ՀՈԱԿ)",
+        "permit_ids": [
+          "permit:5bdc7d46d721e1c5",
+          "permit:415aee763d968ff6"
+        ],
+        "permit_numbers": [
+          "267"
+        ],
+        "permit_row_count": 2,
+        "intake_locations_text": [
+          "Երևան Նոր Նորք"
+        ],
+        "purposes": [
+          "Արդյունաբերական",
+          "ոռոգում"
+        ],
+        "total_permitted_abstraction_m3_year": 89639.0,
+        "total_permitted_discharge_m3_year": 206380.0,
+        "location_precision": "named_feature_centroid",
+        "location_basis": "company_or_facility_name_match",
+        "represents": "candidate company/facility location; not a verified water intake",
+        "warning": "Do not interpret this point as the location of a well, intake, discharge outlet or actual water use.",
+        "match_score": 1.2,
+        "name_similarity": 1.0,
+        "district_match": "Նոր Նորք",
+        "candidate_name": "Երևանի կենդանաբանական այգի",
+        "candidate_type": "tourism/zoo",
+        "candidate_address": "Երևանի կենդանաբանական այգի, 20, Մյասնիկյանի պողոտա, Նոր Նորք, Երևան, 0025, Հայաստան",
+        "osm_type": "relation",
+        "osm_id": 16380542,
+        "osm_url": "https://www.openstreetmap.org/relation/16380542",
+        "permit_source_id": "src-swcadastre-permits",
+        "source_id": "src-osm-permit-holder-locations"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "permit-holder-location:3d78c66e55dbd23e",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          44.4938067,
+          40.1549423
+        ]
+      },
+      "properties": {
+        "id": "permit-holder-location:3d78c66e55dbd23e",
+        "kind": "permit_location",
+        "layer": "permit_locations",
+        "name": "«Մեգերյան Կարպետ»(ԲԲԸ) — candidate facility",
+        "name_hy": "«Մեգերյան Կարպետ»(ԲԲԸ)",
+        "holder_name": "«Մեգերյան Կարպետ»(ԲԲԸ)",
+        "permit_ids": [
+          "permit:49ed52da1b4065d7"
+        ],
+        "permit_numbers": [
+          "099"
+        ],
+        "permit_row_count": 1,
+        "intake_locations_text": [
+          "Երևան Շենգավիթ"
+        ],
+        "purposes": [
+          "Արդյունաբերական"
+        ],
+        "total_permitted_abstraction_m3_year": 54736.0,
+        "total_permitted_discharge_m3_year": 61787.0,
+        "location_precision": "named_feature_point",
+        "location_basis": "company_or_facility_name_match",
+        "represents": "candidate company/facility location; not a verified water intake",
+        "warning": "Do not interpret this point as the location of a well, intake, discharge outlet or actual water use.",
+        "match_score": 1.2,
+        "name_similarity": 1.0,
+        "district_match": "Շենգավիթ",
+        "candidate_name": "Megerian Carpet",
+        "candidate_type": "office/company",
+        "candidate_address": "Megerian Carpet, 9, Մադոյան փողոց, Վերին Շենգավիթ, Շենգավիթ, Երևան, 0006, Հայաստան",
+        "osm_type": "node",
+        "osm_id": 2256019359,
+        "osm_url": "https://www.openstreetmap.org/node/2256019359",
+        "permit_source_id": "src-swcadastre-permits",
+        "source_id": "src-osm-permit-holder-locations"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "permit-holder-location:a1b073fd8f128a4c",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          44.4798485,
+          40.1441145
+        ]
+      },
+      "properties": {
+        "id": "permit-holder-location:a1b073fd8f128a4c",
+        "kind": "permit_location",
+        "layer": "permit_locations",
+        "name": "«Սահակյանշին»(ՓԲԸ) — candidate facility",
+        "name_hy": "«Սահակյանշին»(ՓԲԸ)",
+        "holder_name": "«Սահակյանշին»(ՓԲԸ)",
+        "permit_ids": [
+          "permit:0393ffc5958ba557"
+        ],
+        "permit_numbers": [
+          "416"
+        ],
+        "permit_row_count": 1,
+        "intake_locations_text": [
+          "Երևան Շենգավիթ"
+        ],
+        "purposes": [
+          "Արդյունաբերական"
+        ],
+        "total_permitted_abstraction_m3_year": 219945.0,
+        "total_permitted_discharge_m3_year": 181632.0,
+        "location_precision": "named_feature_point",
+        "location_basis": "company_or_facility_name_match",
+        "represents": "candidate company/facility location; not a verified water intake",
+        "warning": "Do not interpret this point as the location of a well, intake, discharge outlet or actual water use.",
+        "match_score": 1.2,
+        "name_similarity": 1.0,
+        "district_match": "Շենգավիթ",
+        "candidate_name": "\"Sahakyanshin\"",
+        "candidate_type": "office/yes",
+        "candidate_address": "\"Sahakyanshin\", Արարատյան փողոց, Ներքին Շենգավիթ, Շենգավիթ, Երևան, 0074, Հայաստան",
+        "osm_type": "node",
+        "osm_id": 11518823686,
+        "osm_url": "https://www.openstreetmap.org/node/11518823686",
+        "permit_source_id": "src-swcadastre-permits",
+        "source_id": "src-osm-permit-holder-locations"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "permit-holder-location:ae379cc3e12c9d5d",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          44.4659139,
+          40.1405904
+        ]
+      },
+      "properties": {
+        "id": "permit-holder-location:ae379cc3e12c9d5d",
+        "kind": "permit_location",
+        "layer": "permit_locations",
+        "name": "«Քլինլենդ»(ՍՊԸ) — candidate facility",
+        "name_hy": "«Քլինլենդ»(ՍՊԸ)",
+        "holder_name": "«Քլինլենդ»(ՍՊԸ)",
+        "permit_ids": [
+          "permit:907558fe39d04eaa"
+        ],
+        "permit_numbers": [
+          "545"
+        ],
+        "permit_row_count": 1,
+        "intake_locations_text": [
+          "Երևան Շենգավիթ"
+        ],
+        "purposes": [
+          "Արդյունաբերական"
+        ],
+        "total_permitted_abstraction_m3_year": 201829.0,
+        "total_permitted_discharge_m3_year": 50486.0,
+        "location_precision": "named_feature_point",
+        "location_basis": "company_or_facility_name_match",
+        "represents": "candidate company/facility location; not a verified water intake",
+        "warning": "Do not interpret this point as the location of a well, intake, discharge outlet or actual water use.",
+        "match_score": 1.02,
+        "name_similarity": 0.82,
+        "district_match": "Շենգավիթ",
+        "candidate_name": "«ՔԼԻՆԼԵՆԴ» սահմանափակ պատասխանատվությամբ ընկերություն (ՍՊԸ)",
+        "candidate_type": "amenity/recycling",
+        "candidate_address": "«ՔԼԻՆԼԵՆԴ» սահմանափակ պատասխանատվությամբ ընկերություն (ՍՊԸ), 1/66, Շիրակի փողոց, Չարբախ, Շենգավիթ, Երևան, 0043, Հայաստան",
+        "osm_type": "node",
+        "osm_id": 5887814320,
+        "osm_url": "https://www.openstreetmap.org/node/5887814320",
+        "permit_source_id": "src-swcadastre-permits",
+        "source_id": "src-osm-permit-holder-locations"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "permit-holder-location:dd9994ba1d21c7c1",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          44.5091696,
+          40.1897976
+        ]
+      },
+      "properties": {
+        "id": "permit-holder-location:dd9994ba1d21c7c1",
+        "kind": "permit_location",
+        "layer": "permit_locations",
+        "name": "ՀՀ Ազգային ժողով(ՊԵՏԱԿԱՆ ՀԻՄՆԱՐԿ) — candidate facility",
+        "name_hy": "ՀՀ Ազգային ժողով(ՊԵՏԱԿԱՆ ՀԻՄՆԱՐԿ)",
+        "holder_name": "ՀՀ Ազգային ժողով(ՊԵՏԱԿԱՆ ՀԻՄՆԱՐԿ)",
+        "permit_ids": [
+          "permit:c0525d7493a555ba"
+        ],
+        "permit_numbers": [
+          "093"
+        ],
+        "permit_row_count": 1,
+        "intake_locations_text": [
+          "Երևան Կենտրոն"
+        ],
+        "purposes": [
+          "ոռոգում"
+        ],
+        "total_permitted_abstraction_m3_year": 23436.0,
+        "total_permitted_discharge_m3_year": null,
+        "location_precision": "named_feature_centroid",
+        "location_basis": "company_or_facility_name_match",
+        "represents": "candidate company/facility location; not a verified water intake",
+        "warning": "Do not interpret this point as the location of a well, intake, discharge outlet or actual water use.",
+        "match_score": 1.2,
+        "name_similarity": 1.0,
+        "district_match": "Կենտրոն",
+        "candidate_name": "Ազգային Ժողով",
+        "candidate_type": "office/government",
+        "candidate_address": "Ազգային Ժողով, 19, Մարշալ Բաղրամյան պողոտա, Կենտրոն, Երևան, 0019, Հայաստան",
+        "osm_type": "relation",
+        "osm_id": 1267676,
+        "osm_url": "https://www.openstreetmap.org/relation/1267676",
+        "permit_source_id": "src-swcadastre-permits",
+        "source_id": "src-osm-permit-holder-locations"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "permit-holder-location:90e9d1d91a388b3b",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          44.5565373,
+          40.221511
+        ]
+      },
+      "properties": {
+        "id": "permit-holder-location:90e9d1d91a388b3b",
+        "kind": "permit_location",
+        "layer": "permit_locations",
+        "name": "ՀՖՖ «Տեխնիկական կենտրոն - ակադեմիա»(ՓԲԸ) — candidate facility",
+        "name_hy": "ՀՖՖ «Տեխնիկական կենտրոն - ակադեմիա»(ՓԲԸ)",
+        "holder_name": "ՀՖՖ «Տեխնիկական կենտրոն - ակադեմիա»(ՓԲԸ)",
+        "permit_ids": [
+          "permit:d6338070270acfda"
+        ],
+        "permit_numbers": [
+          "542"
+        ],
+        "permit_row_count": 1,
+        "intake_locations_text": [
+          "Երևան Ավան ; Երևան Ավան"
+        ],
+        "purposes": [
+          "ոռոգում"
+        ],
+        "total_permitted_abstraction_m3_year": 68000.0,
+        "total_permitted_discharge_m3_year": null,
+        "location_precision": "named_feature_centroid",
+        "location_basis": "company_or_facility_name_match",
+        "represents": "candidate company/facility location; not a verified water intake",
+        "warning": "Do not interpret this point as the location of a well, intake, discharge outlet or actual water use.",
+        "match_score": 1.2,
+        "name_similarity": 1.0,
+        "district_match": "Ավան",
+        "candidate_name": "Ֆուտբոլի Ակադեմիա",
+        "candidate_type": "leisure/sports_centre",
+        "candidate_address": "Ֆուտբոլի Ակադեմիա, Մարշալ Բաբաջանյանի փողոց, Ավան, Երևան, 0040, Հայաստան",
+        "osm_type": "way",
+        "osm_id": 1329573155,
+        "osm_url": "https://www.openstreetmap.org/way/1329573155",
+        "permit_source_id": "src-swcadastre-permits",
+        "source_id": "src-osm-permit-holder-locations"
+      }
+    }
+  ]
+}

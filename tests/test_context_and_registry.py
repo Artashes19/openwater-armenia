@@ -90,10 +90,13 @@ def test_every_tool_result_exposes_source_ids(store: DataStore):
     region = _region(store)
     calls = [
         ("features_in_region", {}),
+        ("count_features_by_category", {"layers": ["stations"], "group_by": "kind"}),
         ("nearby_features", {"target_layers": ["reservoirs"], "radius_m": 10000}),
         ("feature_details", {"feature_ids": ["station:a"]}),
         ("aggregate_timeseries", {"feature_ids": ["station:a"], "metric": "discharge_m3s"}),
         ("compare_periods", {"feature_ids": ["station:a"], "metric": "discharge_m3s"}),
+        ("search_permits", {"holder_query": "Alpha"}),
+        ("summarize_permits", {"group_by": "purpose"}),
     ]
     for name, arguments in calls:
         result = registry.dispatch(name, arguments, store, region, ["stations", "reservoirs"])
@@ -106,7 +109,16 @@ def test_inventory_declares_what_is_absent(store: DataStore):
     assert "simulated" in joined
     assert "derived" in joined
     # The inventory must be explicit about categories the dataset does not cover.
-    assert "abstraction" in joined or "quality" in joined
+    assert "licensed" in joined
+    assert "quality" in joined
+    assert "secondary sources include both measured" in joined
+    assert "no water quality" not in joined
+
+
+def test_permit_tools_are_advertised(store: DataStore):
+    names = {spec["function"]["name"] for spec in registry.tool_specs(store)}
+    assert {"search_permits", "summarize_permits"} <= names
+    assert registry.list_available_data(store)["permits"]["row_count"] == 3
 
 
 def test_tool_specs_only_advertise_real_metrics(store: DataStore):
@@ -119,7 +131,18 @@ def test_tool_specs_only_advertise_real_metrics(store: DataStore):
 def test_submit_answer_requires_limitations(store: DataStore):
     specs = registry.tool_specs(store)
     submit = next(s for s in specs if s["function"]["name"] == "submit_answer")
-    assert "limitations" in submit["function"]["parameters"]["required"]
+    required = set(submit["function"]["parameters"]["required"])
+    assert {"answer_status", "answer", "claims", "data_gaps", "limitations"} <= required
+
+
+def test_submit_answer_claim_contract_is_machine_readable(store: DataStore):
+    specs = registry.tool_specs(store)
+    submit = next(s for s in specs if s["function"]["name"] == "submit_answer")
+    claim = submit["function"]["parameters"]["properties"]["claims"]["items"]
+    required = set(claim["required"])
+
+    assert {"fact_id", "operation_id", "entity_id", "metric", "statistic",
+            "value", "unit", "date", "source_ids", "statement"} <= required
 
 
 def test_trace_lines_never_raise(store: DataStore):

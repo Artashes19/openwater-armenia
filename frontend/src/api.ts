@@ -18,6 +18,7 @@ export interface Health {
     by_layer: Record<string, number>;
     observations: number;
     observations_by_status?: Record<string, number>;
+    permits?: number;
     sources: number;
     metrics: string[];
     time_range: { start: string | null; end: string | null };

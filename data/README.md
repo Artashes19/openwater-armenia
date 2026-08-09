@@ -23,8 +23,20 @@ the pipeline stages below.
 | `reservoirs.geojson` | 38 reservoirs |
 | `reaches.geojson` | 1,506 HydroRIVERS reaches: discharge, catchment, Strahler order, `next_down_id` |
 | `stations.geojson` | 44 derived climate reference locations |
+| `gauges.geojson` | 53 NOAA GHCN meteorological stations with published coordinates and inventory years |
+| `groundwater.geojson` | 204 aquifers, 56 broad groundwater zones and 168 Yerevan shallow-depth zones |
+| `districts.geojson` | 12 Yerevan administrative districts |
+| `utilities.geojson` | 1,862 published Yerevan utility/planning features, including 892 AUA fountain points |
+| `settlements.geojson` | 1,068 OSM city, town, village and hamlet points with marz joins |
 | `observations.csv` | Daily precipitation and discharge, 2023–2025 |
 | `observations_cadastre.csv` | Official Lake Sevan and reservoir observations |
+| `observations_ghcn.csv` | 157,180 measured meteorological rows from GHCN stations active since 2015 |
+| `observations_chirps.csv` | 27,522 marz rainfall, long-term-normal and anomaly rows |
+| `observations_aquastat.csv` | 384 national water-accounting rows across 14 metrics, through 2020 |
+| `observations_sevan_quality.csv` | 379 official Sevan ordinal quality-class rows with unique source/sheet/location-aware audit ids |
+| `observations_armstat.csv` | 339 official per-marz water abstraction, consumption, loss and use rows, 2019–2023 |
+| `permits_yerevan.csv` | 79 official Yerevan abstraction-location permit rows; licensed quantities, text-only locations |
+| `permit_locations.geojson` | 12 secondary candidate holder/facility points linked to 14 permit rows; explicitly not verified intakes |
 | `validated_reaches.json` | Which reaches passed the two-model discharge check, and by what margin |
 | `sources.json` | Source catalogue — name, org, URL, retrieval date, status |
 | `metrics.json` | Metric definitions and units |
@@ -47,30 +59,74 @@ python scripts/fetch_observations.py  # network: ERA5 + GloFAS time series
 python scripts/fetch_cadastre.py      # network: official Sevan/reservoir tables
 ```
 
+```bash
+python scripts/fetch_permits.py       # network: official permit register (105 pages)
+```
+
+```bash
+# network: optional one-time OSM name matching; cached, rate-limited and audited
+python scripts/geocode_permit_holders.py --write-seed
+```
+
+```bash
+python scripts/fetch_ghcn.py           # network: measured station meteorology
+python scripts/fetch_chirps.py         # network: marz rainfall normals/anomalies
+python scripts/fetch_geonode.py        # network: hydrogeology and depth zones
+python scripts/fetch_yerevan.py        # network: city utilities, districts, fountains
+python scripts/fetch_aquastat.py       # network: national water indicators
+python scripts/fetch_sevan_quality.py  # network: official ordinal status workbook
+python scripts/fetch_settlements.py    # network: OSM inhabited-place points
+python scripts/fetch_armstat_water.py  # network: official per-marz water-use tables
+```
+
 Split this way so the geometry build is reproducible without network access, and
 so a rate-limited API run can be retried without rebuilding everything.
 
 ## Provenance
 
 Every feature carries a `source_id`; every observation carries a `source_id` and
-a `status`. The four statuses are `official`, `secondary`, `derived` and
-`simulated`.
+a `status`; every permit carries the same provenance fields but remains a
+separate legal-record type. The four statuses are `official`, `secondary`,
+`derived` and `simulated`.
 
-**Nothing in this build is `simulated`.** The cadastre rows are `official`;
-ERA5-Land, GloFAS and geographic layers are `secondary`; climate reference
-locations are `derived`.
+**Nothing in this build is `simulated`.** There are 21 registered sources: 7
+official, 13 secondary and 1 derived. Source status describes provenance, not
+measurement method; a secondary distributor can still carry measured rows.
 
 - **Real geometry** — OpenStreetMap (ODbL), geoBoundaries (CC BY 4.0),
   HydroRIVERS (HydroSHEDS licence).
-- **Real but modelled values** — ERA5-Land precipitation and GloFAS discharge.
-  Physical models constrained by observations, not gauge readings.
+- **Measured meteorology** — NOAA GHCN temperature, precipitation and snow at
+  real weather stations. These are not river-flow or water-level gauges.
+- **Real but modelled/gridded values** — ERA5-Land precipitation, GloFAS
+  discharge and CHIRPS rainfall/anomalies. These are not gauge readings.
 - **Official observations** — 73 Lake Sevan and reservoir records extracted
-  from Armenia's State Water Cadastre.
+  from Armenia's State Water Cadastre, plus 379 Sevan ordinal water-quality
+  rows for Jan 2022–Feb 2023. The class is 1 (best) to 5 (worst), not a
+  laboratory concentration.
+- **National accounting** — AQUASTAT totals through 2020. Each row preserves
+  whether the upstream value is official, FAO-estimated or imputed; no row may
+  be apportioned to a marz or river.
+- **Official regional accounting** — 339 Armstat rows report abstraction,
+  consumption, transit losses and purpose-specific use by marz and Yerevan for
+  2019–2023. They are reported statistics, not metered readings or permit maxima.
+- **Settlement points** — 1,068 OSM inhabited-place nodes support name search
+  and marz lookup. A point is not the settlement's built-up boundary.
+- **Static groundwater and utility geometry** — aquifer/zone/depth-band and
+  municipal planning/survey layers. They do not measure current groundwater,
+  asset condition, live service or household coverage.
+- **Official permits** — 79 Yerevan abstraction-location rows representing 67
+  permit numbers. Quantities are licensed maxima, not actual use. Locations are
+  source text with no intake coordinates.
+- **Candidate permit-holder locations** — 12 conservative OpenStreetMap name
+  matches cover 14 permit rows. They locate named premises or feature centroids,
+  not wells, intakes, outlets or actual water use. The refresh keeps the full
+  Nominatim response cache and candidate report; ambiguous, retail-only and
+  cross-district matches are withheld.
 - **Derived positions** — climate reference locations are real towns placed on the
   nearest real named river within 6 km. Not an official gauge network.
 
-Broader official monitoring data is still unavailable: `data.gov.am` and
-`emi.am` do not resolve, and Armstat's API returns errors.
+Broader official monitoring remains unavailable: `data.gov.am` and `emi.am` do
+not resolve, and Armstat's API returns errors.
 
 ## The discharge cross-check
 
@@ -90,9 +146,24 @@ stable hash for names with no Latin characters, so a rebuild from the same raw
 extracts produces identical output. `fetch_observations.py` depends on upstream
 APIs, so re-running it can pick up reanalysis revisions.
 
+Every observation has a stable, unique `record_id`, and the datastore refuses
+to load missing or duplicate ids. Sources with more than one row for a
+feature/metric/date must provide the extra upstream identity explicitly; the
+Sevan quality fetcher includes workbook sheet and monitoring location.
+
+`fetch_permits.py` preserves every raw HTML page plus a manifest under
+`$OPENWATER_DATA_ROOT/raw/swcadastre_permits_<date>/`. The 2026-08-08 snapshot
+contains 2,088 raw rows, 2,067 unique rows after 21 exact duplicates, no
+width-rejected rows, 79 Yerevan abstraction-location rows and 12 additional
+rows that mention Yerevan only as the use location. The latter are reported but
+not silently folded into the abstraction-location subset. Stable permit ids do
+not depend on retrieval date.
+
 ## Replacing the modelled data
 
-Write real gauge rows into a separate `observations_<source>.csv` using the same columns, add a
-source to `sources.json` with `"status": "official"`, and point the rows at it.
-The labelling, the limitation notes and the UI badges all follow from the source
-status — no code change needed.
+Write real gauge rows into a separate `observations_<source>.csv` using the same
+columns, give every source row a stable unique `record_id`, add a source to
+`sources.json`, and point the rows at it. Assign source and row status from the
+upstream provenance, then describe the measurement method independently in the
+source and metric notes. Do not infer “measured” from `official` or
+“modelled” from `secondary`.

@@ -154,6 +154,9 @@ def fixture_seed_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
         {"id": "src-test-sim", "name": "Test simulated values", "organization": "Test",
          "url": "https://example.invalid/sim", "retrieved_at": "2026-01-01",
          "status": "simulated"},
+        {"id": "src-test-permits", "name": "Test permit register", "organization": "Test",
+         "url": "https://example.invalid/permits", "retrieved_at": "2026-01-01",
+         "status": "official"},
     ]))
 
     # Two metrics with DIFFERENT units, so the unit-mismatch guard on
@@ -198,6 +201,58 @@ def fixture_seed_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
                                                     "value", "unit", "source_id", "status"])
         writer.writeheader()
         writer.writerows(rows)
+
+    permit_columns = [
+        "permit_id", "permit_number", "holder_name", "permit_type", "valid_from",
+        "valid_to", "basin", "intake_resource_name", "intake_resource_type",
+        "intake_location", "use_location", "purpose",
+        "permitted_abstraction_m3_year", "permitted_abstraction_l_s",
+        "discharge_resource_name", "permitted_discharge_m3_year",
+        "permitted_discharge_l_s", "location_precision", "source_id", "status",
+        "retrieved_at",
+    ]
+    permit_rows = [
+        {
+            "permit_id": "permit:test-a", "permit_number": "0042",
+            "holder_name": "Alpha Water", "permit_type": "New",
+            "valid_from": "2024-01-01", "valid_to": "2026-12-31", "basin": "Hrazdan",
+            "intake_resource_name": "Well A", "intake_resource_type": "Groundwater",
+            "intake_location": "Yerevan Shengavit", "use_location": "Yerevan Shengavit",
+            "purpose": "Industrial", "permitted_abstraction_m3_year": "1000",
+            "permitted_abstraction_l_s": "2", "discharge_resource_name": "",
+            "permitted_discharge_m3_year": "", "permitted_discharge_l_s": "",
+            "location_precision": "text_only", "source_id": "src-test-permits",
+            "status": "official", "retrieved_at": "2026-01-01",
+        },
+        {
+            "permit_id": "permit:test-b", "permit_number": "0042",
+            "holder_name": "Alpha Water", "permit_type": "Extended",
+            "valid_from": "2025-01-01", "valid_to": "2028-12-31", "basin": "Hrazdan",
+            "intake_resource_name": "River intake", "intake_resource_type": "Surface",
+            "intake_location": "Yerevan Kentron", "use_location": "Yerevan Kentron",
+            "purpose": "Irrigation", "permitted_abstraction_m3_year": "2000",
+            "permitted_abstraction_l_s": "3", "discharge_resource_name": "Collector",
+            "permitted_discharge_m3_year": "500", "permitted_discharge_l_s": "0.5",
+            "location_precision": "text_only", "source_id": "src-test-permits",
+            "status": "official", "retrieved_at": "2026-01-01",
+        },
+        {
+            "permit_id": "permit:test-c", "permit_number": "9",
+            "holder_name": "Beta Gardens", "permit_type": "New",
+            "valid_from": "2027-01-01", "valid_to": "2029-12-31", "basin": "Hrazdan",
+            "intake_resource_name": "Well C", "intake_resource_type": "Groundwater",
+            "intake_location": "Yerevan Avan", "use_location": "",
+            "purpose": "Irrigation", "permitted_abstraction_m3_year": "",
+            "permitted_abstraction_l_s": "", "discharge_resource_name": "",
+            "permitted_discharge_m3_year": "", "permitted_discharge_l_s": "",
+            "location_precision": "text_only", "source_id": "src-test-permits",
+            "status": "official", "retrieved_at": "2026-01-01",
+        },
+    ]
+    with (seed / "permits_yerevan.csv").open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=permit_columns)
+        writer.writeheader()
+        writer.writerows(permit_rows)
 
     return seed
 

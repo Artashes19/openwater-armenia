@@ -53,6 +53,12 @@ def test_every_observation_metric_is_registered(seed_store: DataStore):
     assert not unknown, f"observations use unregistered metrics: {unknown}"
 
 
+def test_every_observation_has_a_unique_audit_id(seed_store: DataStore):
+    ids = seed_store.observations["record_id"]
+    assert ids.notna().all()
+    assert ids.is_unique, "multiple source rows share one observation record_id"
+
+
 # -- GHCN: real measuring stations -----------------------------------------
 
 def test_gauges_are_separate_from_derived_stations(seed_store: DataStore):

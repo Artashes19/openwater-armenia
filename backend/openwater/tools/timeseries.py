@@ -43,7 +43,10 @@ def _summarise(frame: pd.DataFrame) -> dict[str, Any]:
             "min": None,
             "max": None,
             "available": False,
+            "record_ids": [],
+            "source_ids": [],
         }
+    support = frame.loc[values.index]
     return {
         "n_observations": int(len(frame)),
         "n_values": int(len(values)),
@@ -51,6 +54,8 @@ def _summarise(frame: pd.DataFrame) -> dict[str, Any]:
         "min": round(float(values.min()), 4),
         "max": round(float(values.max()), 4),
         "available": True,
+        "record_ids": support["record_id"].astype(str).tolist(),
+        "source_ids": sorted(support["source_id"].astype(str).unique().tolist()),
     }
 
 
@@ -81,8 +86,11 @@ def _inline_points(frame: pd.DataFrame) -> list[dict[str, Any]] | None:
         return None
     return [
         {
+            "record_id": row.record_id,
             "timestamp": row.timestamp.date().isoformat(),
             "value": round(float(row.value), 4),
+            "unit": row.unit,
+            "source_id": row.source_id,
             "status": row.status,
         }
         for row in clean.itertuples()
@@ -362,6 +370,7 @@ def compare_periods(
         "unit": unit,
         "recent_period": {"start": r_start.date().isoformat(), "end": r_end.date().isoformat()},
         "previous_period": {"start": p_start.date().isoformat(), "end": p_end.date().isoformat()},
+        "period_days": int((r_end - r_start).days) + 1,
         "count": len(results),
         "n_declines": len(declines),
         "n_increases": len(increases),
@@ -491,6 +500,7 @@ def compare_metrics(
         "left": left,
         "right": right,
         "difference": difference,
+        "absolute_difference": abs(difference) if difference is not None else None,
         "difference_description": (
             f"left minus right, in {unit}" if comparable else "not computed"
         ),
@@ -549,6 +559,7 @@ def _resolve_point(
 
     base.update({
         "available": True,
+        "record_id": row["record_id"],
         "value": round(float(row["value"]), 6),
         "unit": row["unit"],
         "matched_date": row["timestamp"].date().isoformat(),

@@ -33,6 +33,7 @@ from __future__ import annotations
 import argparse
 import calendar
 import csv
+import hashlib
 import io
 import json
 import os
@@ -165,6 +166,11 @@ def main() -> int:
             seen_locations.add(key)
 
             rows.append({
+                "record_id": "obs:" + hashlib.sha256(
+                    f"{SOURCE_ID}\x1f{SEVAN_FEATURE_ID}\x1f{timestamp}\x1f"
+                    f"{sheet.strip()}\x1f{location}"
+                    .encode("utf-8")
+                ).hexdigest()[:20],
                 "feature_id": SEVAN_FEATURE_ID,
                 "metric": "water_quality_class",
                 "timestamp": timestamp,
@@ -174,6 +180,7 @@ def main() -> int:
                 "status": "official",
                 "_location": location,
                 "_label": label,
+                "_sheet": sheet.strip(),
             })
             kept += 1
         per_sheet[sheet] = kept
@@ -189,7 +196,10 @@ def main() -> int:
 
     # The internal columns are for the log only; the CSV keeps the shared schema.
     output = SEED / "observations_sevan_quality.csv"
-    fields = ["feature_id", "metric", "timestamp", "value", "unit", "source_id", "status"]
+    fields = [
+        "record_id", "feature_id", "metric", "timestamp", "value", "unit",
+        "source_id", "status",
+    ]
     with output.open("w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(handle, fieldnames=fields, lineterminator="\n")
         writer.writeheader()

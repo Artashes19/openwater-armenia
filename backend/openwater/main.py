@@ -22,7 +22,7 @@ from .context import MapContext, resolve_region
 from .datastore import get_store
 from .demo import DEMO_QUESTIONS, DEMO_REGION
 from .scenario import water_balance
-from .tools import registry, spatial, timeseries
+from .tools import permits, registry, spatial, timeseries
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("openwater")
@@ -96,6 +96,7 @@ def feature_observations(
     frame = store.observations_for([feature_id], metric)
     records = [
         {
+            "record_id": row.record_id,
             "timestamp": row.timestamp.date().isoformat(),
             "metric": row.metric,
             # NaN is not valid JSON; a missing value stays explicitly null.
@@ -133,6 +134,61 @@ def sources() -> dict[str, Any]:
 def metrics() -> dict[str, Any]:
     store = get_store()
     return {"metrics": [m.model_dump(mode="json") for m in store.metrics.values()]}
+
+
+@app.get("/api/permits")
+def permit_search(
+    holder_query: str | None = Query(default=None),
+    purpose_query: str | None = Query(default=None),
+    resource_type_query: str | None = Query(default=None),
+    active_on: str | None = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=200),
+) -> dict[str, Any]:
+    result = permits.search_permits(
+        get_store(),
+        holder_query=holder_query,
+        purpose_query=purpose_query,
+        resource_type_query=resource_type_query,
+        active_on=active_on,
+        limit=limit,
+    )
+    if "error" in result:
+        raise HTTPException(status_code=400, detail=result["error"])
+    return result
+
+
+@app.get("/api/permits/summary")
+def permit_summary(
+    group_by: str = Query(default="purpose"),
+    holder_query: str | None = Query(default=None),
+    purpose_query: str | None = Query(default=None),
+    resource_type_query: str | None = Query(default=None),
+    active_on: str | None = Query(default=None),
+) -> dict[str, Any]:
+    result = permits.summarize_permits(
+        get_store(),
+        group_by=group_by,
+        holder_query=holder_query,
+        purpose_query=purpose_query,
+        resource_type_query=resource_type_query,
+        active_on=active_on,
+    )
+    if "error" in result:
+        raise HTTPException(status_code=400, detail=result["error"])
+    return result
+
+
+@app.get("/api/permits/{permit_id}")
+def permit_detail(permit_id: str) -> dict[str, Any]:
+    store = get_store()
+    permit = store.permit(permit_id)
+    if permit is None:
+        raise HTTPException(status_code=404, detail=f"Unknown permit '{permit_id}'.")
+    source = store.source(permit.source_id)
+    return {
+        "permit": permit.model_dump(mode="json"),
+        "source": source.model_dump(mode="json") if source else None,
+    }
 
 
 @app.get("/api/demo")

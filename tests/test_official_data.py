@@ -155,7 +155,10 @@ def test_current_year_figures_are_not_stamped_as_year_end(seed_store: DataStore)
         assert as_date <= date.today(), f"{as_date} is in the future"
 
 
-def test_every_observation_file_uses_the_same_columns(seed_store: DataStore):
-    """The multi-file loader silently drops mismatched columns, so pin them."""
-    expected = {"feature_id", "metric", "timestamp", "value", "unit", "source_id", "status"}
+def test_loaded_observations_use_the_canonical_columns(seed_store: DataStore):
+    """The loader normalises every source file to this internal contract."""
+    expected = {
+        "record_id", "feature_id", "metric", "timestamp", "value", "unit",
+        "source_id", "status",
+    }
     assert set(seed_store.observations.columns) == expected

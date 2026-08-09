@@ -1,12 +1,12 @@
 # Data sources — current inventory and verified expansion candidates
 
-Written 2026-08-09. Part 1 lists every URL the shipped database is built on.
-Part 2 lists new candidates, **each one fetched and verified**, not just named.
-Part 3 records the negative results so nobody re-spends the time.
+Updated 2026-08-08 after merging the source-expansion branch. Part 1 records
+the pre-expansion baseline, Part 2 documents the verified expansion sources,
+and Part 3 records negative results so nobody re-spends the time.
 
 ## Integration status
 
-Seven new sources are **integrated and shipping**, each with its own fetch
+Eleven additional public sources are **integrated and shipping**, each with its own fetch
 script, registered source record, metrics and tests:
 
 | Source | Script | Landed |
@@ -19,20 +19,30 @@ script, registered source record, metrics and tests:
 | AUA Acopian fountains | `scripts/fetch_yerevan.py` | 892 fountains |
 | FAO AQUASTAT | `scripts/fetch_aquastat.py` | 384 national rows, 14 metrics |
 | Ministry of Environment, Sevan quality | `scripts/fetch_sevan_quality.py` | 379 official status classes |
+| OpenStreetMap via Nominatim | `scripts/geocode_permit_holders.py` | 12 candidate holder/facility points linked to 14 permit rows |
+| OpenStreetMap settlements | `scripts/fetch_settlements.py` | 1,068 cities, towns, villages and hamlets |
+| Statistical Committee of Armenia | `scripts/fetch_armstat_water.py` | 339 official per-marz water-use rows, 2019–2023 |
 
-Totals moved from 1,774 features / 48,297 observations / 9 sources / 7 metrics
-to **4,129 / 233,762 / 17 / 32**.
+In the combined branch, these sources sit alongside the validated GloFAS series
+and Yerevan permit register. The combined uncommitted snapshot now has **5,209
+features / 266,981 observations / 79 permit rows / 21 sources / 39 metrics**,
+including 12 separately sourced candidate permit-holder/facility points.
+The 21 sources comprise 7 official, 13 secondary and 1 derived source; source
+status is provenance, not measurement method. In particular, GHCN is measured
+meteorology even though the redistribution source is classified secondary.
 
-Still outstanding from Part 2: the cadastre permits (§D), Copernicus lake
-altimetry (§E), HydroLAKES/HydroBASINS/JRC (§F), and the ERICA river and
-catchment layers, which were left aside to keep this pass reviewable.
+Still outstanding from Part 2: Copernicus lake altimetry (§E),
+HydroLAKES/HydroBASINS/JRC (§F), and the ERICA river and catchment layers. The
+cadastre permits in §D are now integrated for the Yerevan abstraction-location
+scope.
 
 ---
 
-## Part 1 — What the database is built on today
+## Part 1 — Pre-expansion baseline
 
-Nine registered sources in `data/seed/sources.json`, supplying 1,774 features
-and 48,297 observations.
+These were the nine registered sources before this expansion, supplying 1,774
+features and 48,297 observations at that point. They remain part of the current
+21-source snapshot.
 
 ### Registered sources
 
@@ -60,11 +70,12 @@ and 48,297 observations.
 | `https://flood-api.open-meteo.com/v1/flood` | `fetch_observations.py` |
 | `http://swcadastre.env.am/Sevan.aspx` | `fetch_cadastre.py` |
 
-**One source is official. Everything else is secondary or derived.**
+At this baseline, one source was official and everything else was secondary or
+derived. See the integration summary above for the current status counts.
 
 ---
 
-## Part 2 — New candidates, verified
+## Part 2 — Verified expansion sources and remaining candidates
 
 Ranked by how much they fix a known defect in `HANDOFF.md` §6.
 
@@ -123,7 +134,8 @@ Verified: **53 Armenian stations** with true coordinates and elevation.
 **16 still reporting into 2026.** Records reach back to **1891** (Gavar).
 
 Live stations include `AMM00037717 SEVAN OZERO` (40.567, 45.000, 1917 m) —
-a real gauge on Lake Sevan itself — plus Gavar, Vanadzor, Hrazdan, Armavir,
+a real meteorological station near Lake Sevan, not a lake-level or river-flow
+gauge — plus Gavar, Vanadzor, Hrazdan, Armavir,
 Sisian, Meghri, Ijevan, Aparan, Masrik, Tashir, Amasia.
 
 Elements: `PRCP`, `TAVG`, `TMAX`, `TMIN`, `SNWD`. Temperature and snow depth
@@ -171,10 +183,11 @@ below the long-term normal for this dekad".
 
 ---
 
-### D. State Water Cadastre — the pages not yet used
+### D. State Water Cadastre — permits integrated, other pages still unused
 
-Already integrated for `Sevan.aspx`; the same fetch pattern applies. All
-confirmed live today.
+Integrated for `Sevan.aspx` and the Yerevan abstraction-location subset of
+`WaterIntakeDischarge.aspx`; the same fetch pattern applies to the remaining
+pages. All were confirmed live during the source review.
 
 | Page | Verified |
 |---|---|
@@ -184,12 +197,17 @@ confirmed live today.
 | http://swcadastre.env.am/Reports.aspx | 5.9 KB |
 | http://swcadastre.env.am/BmoMap.aspx?Tp=1 | basin map |
 
-**This is the city-level data you asked about.** The permits carry
+The permit register is now a separate legal-record model with 79 Yerevan rows
+representing 67 permit numbers. The permits carry
 Ջրառի վայր (abstraction location: marz, community, settlement) and
 Ջրօգտագործման վայր (use location), so they filter to Yerevan. Still behind
 Telerik RadGrid `__doPostBack` pagination — see `HANDOFF.md` §7 for the
-sequence. And the caution there stands: label it `permitted_abstraction`,
-never `abstraction`.
+sequence. The implementation labels quantities `permitted_abstraction` and
+`permitted_discharge`: they are licensed maxima, never actual use or measured
+flow. Official permit locations remain free text. A separate OSM/Nominatim
+name-match layer exposes 12 conservative candidate holder/facility premises
+covering 14 permit rows; none is a verified well, intake, outlet or actual-use
+location, and unmatched holders are withheld.
 
 ---
 
@@ -272,7 +290,7 @@ network", which nothing currently in the project can answer.
 
 | Layer | n | Note |
 |---|---|---|
-| `Fountains` | **893** | Yerevan's *pulpulaks* — public drinking fountains, with `Lon`, `Lat`, `Altitude` |
+| `Fountains` | **893 upstream / 892 retained** | Yerevan's *pulpulaks* — public drinking fountains, with `Lon`, `Lat`, `Altitude`; one upstream record has no usable geometry |
 | `Valve` / `No_Valve` / `Nearest_to_Valve` | 113 / 780 / 779 | Fountain valve infrastructure |
 | `Water_Fountain_with_Images`, `Fountain_Image_Points`, `Fountains_MainStreet`, `Fountains_Bak_shp` | 819 / 897 / 370 / 523 | Variants with photos |
 | `Districts` | **12** | Yerevan's districts (Kentron, Arabkir, Shengavit, …) |
@@ -371,16 +389,16 @@ covers Yerevan only, and is open.
 
 ---
 
-## Suggested order of work
+## Suggested next source work
 
-1. **GeoNode WFS layers** (§A) — one HTTP pattern, no key, and it lands
-   groundwater, real catchments, basin codes and a topologically sound river
-   network in a single pass. Biggest gap-closure per unit of effort.
-2. **CHIRPS ADM2 rainfall** (§C) — one CSV, and it gives every precipitation
-   answer a 40-year baseline.
-3. **GHCN stations** (§B) — replaces derived station positions with real ones
-   and adds temperature and snow. Mind the 2024 precipitation cutoff.
-4. **Cadastre permits** (§D) — highest value, highest effort, already scoped
-   in `HANDOFF.md` §7.
-5. **Sevan water quality XLSX** (§C) — small, official, opens a new metric
-   class.
+1. **ERICA rivers and catchments** (§A) — the remaining GeoNode layers would
+   add an independently checkable, connected river network and real catchment
+   polygons. Keep them separate from the existing HydroRIVERS network until
+   topology and identifiers have been cross-validated.
+2. **Cadastre HPP page** (§D) — reuse the permit scraper pattern for a small,
+   high-value legal/operational dataset.
+3. **HydroBASINS** (§F) — promote real watershed polygons to selectable regions.
+4. **Copernicus lake altimetry** (§E) — independently cross-check official
+   Sevan levels once credentials are available.
+5. **JRC surface water / HydroLAKES** (§F) — extent change, depth and volume;
+   useful, but larger and less urgent than the evaluation work.

@@ -9,7 +9,8 @@ export type LayerName =
   | 'groundwater'
   | 'utilities'
   | 'districts'
-  | 'settlements';
+  | 'settlements'
+  | 'permit_locations';
 
 export interface Viewport {
   west: number;
@@ -33,6 +34,46 @@ export interface Evidence {
   source_ids: string[];
 }
 
+export type AnswerStatus = 'answered' | 'partial' | 'unavailable';
+
+export interface NumericClaim {
+  fact_id: string;
+  operation_id: string;
+  tool: string;
+  statement: string;
+  entity_id: string | null;
+  metric: string;
+  statistic: string;
+  value: number;
+  unit: string;
+  date: string | null;
+  period_start: string | null;
+  period_end: string | null;
+  record_ids: string[];
+  source_ids: string[];
+}
+
+export interface DataGap {
+  requested_data: string;
+  reason: string;
+}
+
+export interface OperationRecord {
+  id: string;
+  tool: string;
+  arguments: Record<string, unknown>;
+  result: Record<string, unknown>;
+  facts: Array<Omit<NumericClaim, 'statement'>>;
+  elapsed_ms: number;
+}
+
+export interface GroundingSummary {
+  submitted_claims: number;
+  validated_claims: number;
+  rejected_claims: number;
+  unclaimed_numbers: string[];
+}
+
 export interface Source {
   id: string;
   name: string;
@@ -53,16 +94,23 @@ export type MapAction =
   | { action: 'open_chart'; feature_ids: string[]; metric: string };
 
 export interface AgentResponse {
+  answer_status: AnswerStatus;
   answer: string;
+  claims: NumericClaim[];
+  data_gaps: DataGap[];
   evidence: Evidence[];
   limitations: string[];
   operations: string[];
+  operation_records: OperationRecord[];
+  grounding: GroundingSummary;
   map_actions: MapAction[];
   sources: Source[];
   region: { origin: string; label: string };
   warnings: string[];
   model: string;
   tool_call_count: number;
+  latency_ms: number;
+  model_usage: Record<string, number>;
 }
 
 export interface Observation {

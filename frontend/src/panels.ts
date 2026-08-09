@@ -127,6 +127,14 @@ export function renderFeatureDetails(
        </div>`
     : '';
 
+  const permitLocationNotice = feature.kind === 'permit_location'
+    ? `<div class="provenance-notice">
+         <strong>Candidate holder/facility location—not a permit intake.</strong>
+         This point comes from a name match to a mapped company or facility. It does not
+         locate a well, abstraction point, discharge outlet, or actual water use.
+       </div>`
+    : '';
+
   return `
     <div class="feature-title">
       <strong>${escapeHtml(feature.name)}</strong>
@@ -135,6 +143,7 @@ export function renderFeatureDetails(
     <div class="muted small">${escapeHtml(feature.kind)} · <code>${escapeHtml(feature.id)}</code></div>
     ${source ? `<div class="small">${renderSourceBadge(source.status)} ${escapeHtml(source.name)}</div>` : ''}
     ${derivedNotice}
+    ${permitLocationNotice}
     <table class="props">${rows}</table>
     <div id="feature-chart"></div>`;
 }

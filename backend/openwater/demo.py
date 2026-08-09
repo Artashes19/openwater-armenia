@@ -86,9 +86,13 @@ DEMO_QUESTIONS: list[dict[str, Any]] = [
         ),
         "expects": {
             "min_tool_calls": 3,
-            "tools": ["aggregate_timeseries", "compare_metrics"],
+            # compare_metrics retrieves both exact dated operands itself. An
+            # earlier aggregate_timeseries call is valid but redundant, so the
+            # eval must not require one particular feature-discovery path.
+            "tools": ["compare_metrics"],
             # Published: 1900.22 m actual against 1901.29 m required at year-end.
             "must_mention": ["1900", "1901"],
+            "must_ground_numbers": True,
             "must_state_limitations": True,
         },
     },
@@ -104,6 +108,20 @@ DEMO_QUESTIONS: list[dict[str, Any]] = [
             "must_produce_map_action": True,
             # The catchment is a published ~4,900 km2, so a correct answer is checkable.
             "must_mention": ["catchment"],
+        },
+    },
+    {
+        "id": "q8-yerevan-permits",
+        "question": (
+            "Summarize the active Yerevan water-use permits by purpose, and make "
+            "clear whether the volumes are licensed maxima or actual water use."
+        ),
+        "expects": {
+            "min_tool_calls": 1,
+            "tools": ["summarize_permits"],
+            "must_mention": ["licensed"],
+            "must_ground_numbers": True,
+            "must_state_limitations": True,
         },
     },
 ]

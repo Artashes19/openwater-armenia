@@ -226,6 +226,7 @@ def trace_network(
         # For an upstream trace this is the real drained area above the point.
         "start_catchment_km2": max(catchments) if catchments else None,
         "start_discharge_avg_m3s": max(discharges) if discharges else None,
+        "network_resolution_m": 500,
         "count": len(reaches),
         "total_length_km": round(total_length, 2),
         "reaches": reaches,

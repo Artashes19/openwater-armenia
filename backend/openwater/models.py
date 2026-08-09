@@ -10,8 +10,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-# Provenance status, applied to both sources and individual observations so a
-# simulated value can never be silently presented as an official measurement.
+# Provenance status, applied to sources and records. Record type still matters:
+# an official permit is authoritative as a licence, but is not a measurement.
 SourceStatus = Literal["official", "secondary", "derived", "simulated"]
 
 FeatureKind = Literal[
@@ -32,6 +32,8 @@ FeatureKind = Literal[
     "district",
     # Inhabited places: cities, towns, villages, hamlets.
     "settlement",
+    # Named permit-holder/facility candidate; never a verified intake point.
+    "permit_location",
 ]
 
 # Layer names shared with the frontend. One layer per toggleable map layer.
@@ -49,6 +51,7 @@ LayerName = Literal[
     "utilities",
     "districts",
     "settlements",
+    "permit_locations",
 ]
 
 
@@ -115,3 +118,34 @@ class Metric(BaseModel):
     unit: str
     description: str
     higher_is_better: bool | None = None
+
+
+class Permit(BaseModel):
+    """One row from the official water-use permit register.
+
+    A permit records licensed quantities, not observed withdrawal or
+    consumption. Locations remain text-only until a separate geocoding stage
+    can assign defensible geometry and precision metadata.
+    """
+
+    id: str
+    permit_number: str
+    holder_name: str
+    permit_type: str
+    valid_from: date | None = None
+    valid_to: date | None = None
+    basin: str
+    intake_resource_name: str
+    intake_resource_type: str
+    intake_location: str
+    use_location: str | None = None
+    purpose: str
+    permitted_abstraction_m3_year: float | None = None
+    permitted_abstraction_l_s: float | None = None
+    discharge_resource_name: str | None = None
+    permitted_discharge_m3_year: float | None = None
+    permitted_discharge_l_s: float | None = None
+    location_precision: Literal["text_only", "settlement_centroid", "district_centroid", "exact"]
+    source_id: str
+    status: SourceStatus
+    retrieved_at: date

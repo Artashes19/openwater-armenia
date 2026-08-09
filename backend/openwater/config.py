@@ -53,6 +53,9 @@ class Settings:
         # answer from partial results — but hitting the ceiling still costs
         # completeness.
         self.agent_max_tool_rounds = int(os.environ.get("OPENWATER_MAX_TOOL_ROUNDS", "9"))
+        self.agent_answer_repair_rounds = int(
+            os.environ.get("OPENWATER_ANSWER_REPAIR_ROUNDS", "2")
+        )
         self.agent_timeout_seconds = float(os.environ.get("OPENWATER_AGENT_TIMEOUT", "120"))
 
     @property

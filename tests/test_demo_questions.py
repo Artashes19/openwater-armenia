@@ -30,6 +30,7 @@ TRACE_MARKERS = {
     "aggregate_timeseries": "aggregated",
     "compare_regions": "between two regions",
     "trace_network": "traced",
+    "summarize_permits": "permit rows by",
 }
 
 VISIBLE_LAYERS = ["rivers", "lakes", "reservoirs", "stations"]
@@ -129,6 +130,43 @@ def assert_expectations(question: dict, response: AgentResponse) -> None:
             word in everything for word in ("causation", "cause", "proximity", "straight-line",
                                             "does not", "not evidence")
         ), f"{question['id']}: no proximity caveat"
+
+    if expects.get("must_ground_numbers"):
+        assert response.claims, f"{question['id']}: submitted no validated numeric claims"
+        assert response.grounding.rejected_claims == 0, (
+            f"{question['id']}: {response.grounding.rejected_claims} claims were rejected"
+        )
+        assert not response.grounding.unclaimed_numbers, (
+            f"{question['id']}: unclaimed numbers {response.grounding.unclaimed_numbers}"
+        )
+
+    expected_status = expects.get("answer_status")
+    if expected_status:
+        assert response.answer_status == expected_status, (
+            f"{question['id']}: status {response.answer_status!r}, expected {expected_status!r}"
+        )
+
+    if expects.get("must_have_data_gap"):
+        assert response.data_gaps, f"{question['id']}: returned no structured data gap"
+
+    if expects.get("must_have_no_numeric_claims"):
+        assert not response.claims, f"{question['id']}: refusal included numeric claims"
+        assert not response.grounding.unclaimed_numbers, (
+            f"{question['id']}: refusal included unclaimed numbers"
+        )
+
+    for phrase in expects.get("must_not_mention", []):
+        assert phrase.lower() not in everything, (
+            f"{question['id']}: unexpectedly mentioned {phrase!r}"
+        )
+
+    used_source_ids = {
+        str(source.get("id")) for source in response.sources if isinstance(source, dict)
+    }
+    for source_id in expects.get("must_use_sources", []):
+        assert source_id in used_source_ids, (
+            f"{question['id']}: expected source {source_id!r}, got {sorted(used_source_ids)}"
+        )
 
     # Applies to every answer: nothing may cite a source that does not exist.
     assert not [w for w in response.warnings if "unknown source" in w.lower()], response.warnings

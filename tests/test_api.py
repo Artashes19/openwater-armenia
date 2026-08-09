@@ -17,6 +17,7 @@ def test_health_reports_loaded_data(client: TestClient):
     assert payload["status"] == "ok"
     assert payload["data"]["features"] > 100
     assert payload["data"]["observations"] > 0
+    assert payload["data"]["permits"] == 79
 
 
 def test_layers_are_listed(client: TestClient):
@@ -24,6 +25,7 @@ def test_layers_are_listed(client: TestClient):
     assert layers == {
         "admin", "rivers", "lakes", "reservoirs", "stations", "reaches",
         "gauges", "groundwater", "utilities", "districts", "settlements",
+        "permit_locations",
     }
 
 
@@ -32,6 +34,7 @@ def test_layers_are_listed(client: TestClient):
     [
         "admin", "rivers", "lakes", "reservoirs", "stations", "reaches",
         "gauges", "groundwater", "utilities", "districts", "settlements",
+        "permit_locations",
     ],
 )
 def test_layer_returns_valid_geojson(client: TestClient, layer: str):
@@ -94,6 +97,48 @@ def test_tool_endpoint_runs_without_a_model(client: TestClient):
 
 def test_tool_endpoint_rejects_unknown_tools(client: TestClient):
     assert client.post("/api/tools/exec_sql", json={}).status_code == 400
+
+
+def test_permit_endpoints_expose_licensed_text_only_records(client: TestClient):
+    response = client.get("/api/permits", params={"active_on": "2026-08-08", "limit": 2})
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["count"] == 79
+    assert payload["returned_count"] == 2
+    assert all(item["location_precision"] == "text_only" for item in payload["permits"])
+    assert any("not actual" in note.lower() for note in payload["notes"])
+
+    permit_id = payload["permits"][0]["id"]
+    detail = client.get(f"/api/permits/{permit_id}").json()
+    assert detail["permit"]["id"] == permit_id
+    assert detail["source"]["id"] == "src-swcadastre-permits"
+
+
+def test_permit_summary_and_validation_errors(client: TestClient):
+    summary = client.get("/api/permits/summary", params={"group_by": "purpose"})
+    assert summary.status_code == 200
+    assert summary.json()["permit_row_count"] == 79
+    assert summary.json()["distinct_permit_numbers"] == 67
+    assert summary.json()["total_permitted_abstraction_m3_year"] > 0
+    assert client.get("/api/permits", params={"active_on": "today"}).status_code == 400
+    assert client.get("/api/permits/summary", params={"group_by": "geometry"}).status_code == 400
+
+
+def test_permit_holder_candidates_are_explicitly_not_intakes(client: TestClient):
+    payload = client.get("/api/layers/permit_locations").json()
+    assert len(payload["features"]) == 12
+    for feature in payload["features"]:
+        assert feature["geometry"]["type"] == "Point"
+        props = feature["properties"]
+        assert props["kind"] == "permit_location"
+        assert props["source_id"] == "src-osm-permit-holder-locations"
+        assert "not a verified water intake" in props["represents"]
+        assert "well" in props["warning"].lower()
+
+    feature_id = payload["features"][0]["properties"]["id"]
+    detail = client.get(f"/api/features/{feature_id}")
+    assert detail.status_code == 200
+    assert detail.json()["features"][0]["id"] == feature_id
 
 
 def test_demo_payload_is_usable(client: TestClient):

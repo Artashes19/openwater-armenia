@@ -135,6 +135,7 @@ def count_features_by_category(
     groups: dict[tuple[str, str], dict[str, Any]] = {}
     total = 0
     source_ids: set[str] = set()
+    record_ids: list[str] = []
 
     for feature_id in store.candidate_ids(region_geom):
         feature = store.feature(feature_id)
@@ -148,7 +149,12 @@ def count_features_by_category(
 
         # A feature with no value for the grouping property is counted under an
         # explicit label rather than dropped, so the parts always sum to the total.
-        raw = feature.properties.get(group_by)
+        if group_by == "kind":
+            raw = feature.kind
+        elif group_by == "layer":
+            raw = feature.layer
+        else:
+            raw = feature.properties.get(group_by)
         category = str(raw) if raw not in (None, "") else f"(no {group_by})"
         key = (feature.layer, category)
         bucket = groups.setdefault(key, {
@@ -158,10 +164,16 @@ def count_features_by_category(
             "length_km": 0.0,
             "area_km2": 0.0,
             "example_ids": [],
+            "record_ids": [],
+            "source_ids": [],
         })
         bucket["count"] += 1
         total += 1
         source_ids.add(feature.source_id)
+        record_ids.append(feature.id)
+        bucket["record_ids"].append(feature.id)
+        if feature.source_id not in bucket["source_ids"]:
+            bucket["source_ids"].append(feature.source_id)
 
         measured = _measure(region_geom.intersection(geom))
         bucket["length_km"] += measured.get("length_km", 0.0)
@@ -187,6 +199,7 @@ def count_features_by_category(
         "count_by_layer": by_layer,
         "groups": records,
         "source_ids": sorted(source_ids),
+        "record_ids": sorted(record_ids),
         "truncated": False,
         "notes": [
             "Exhaustive count — nothing was truncated, so these totals are exact.",
@@ -262,6 +275,7 @@ def nearby_features(
                 nearest_feature_name=store.feature(best_id).name,
                 nearest_feature_source_id=store.feature(best_id).source_id,
                 distance_m=round(best_distance, 1),
+                distance_km=round(best_distance / 1000.0, 4),
             )
         )
         if len(matches) >= limit:
@@ -287,6 +301,7 @@ def nearby_features(
         "count": len(matches),
         "reference_count": len(reference_geoms),
         "radius_m": radius_m,
+        "radius_km": round(radius_m / 1000.0, 4),
         "matches": matches,
         "source_ids": sorted(source_ids),
         "truncated": truncated,

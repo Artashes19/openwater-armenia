@@ -120,16 +120,6 @@
     "notes": "National water-use accounting 1992-2020: withdrawal by sector, groundwater and surface split, renewable resources, SDG 6.4.2 water stress, dam capacity and irrigated area. These are COUNTRY totals — they cannot be broken down to a marz or a river, and must not be apportioned by area or population to imply a regional figure. Each row carries the status earned by AQUASTAT's own provenance symbol: a blank symbol is an official national value, E is an FAO estimate (recorded as secondary) and I is imputed by carry-forward or interpolation (recorded as derived). So the status varies year to year within one metric, and that is correct. The series ends in 2020 and is not being updated here."
   },
   {
-    "id": "src-sevan-water-quality",
-    "name": "Lake Sevan water-quality status classes, 2022-2023",
-    "organization": "Ministry of Environment of the Republic of Armenia",
-    "url": "https://data.opendata.am/dataset/daily-monitoring-of-rivers-lakes-and-water-reservoirs",
-    "retrieved_at": "2026-08-09",
-    "status": "official",
-    "license": "Other (Public Domain)",
-    "notes": "379 monthly status classes for monitoring points on Great and Small Sevan, 2022-01-31 to 2023-02-28. THIS IS AN ORDINAL CLASS, NOT A MEASUREMENT: 1 is best and 5 is worst, and the value cannot be averaged with, converted into, or reported as a concentration. The source publishes no laboratory numbers, so none are given here. The overall class already applies the worst-performing-element rule, so it is not an average of the determinands. Several monitoring points and depths are recorded per month, each as its own row, so aggregating a period returns the best, mean and worst class across points — the maximum is the worst point, not an outlier to discard. Covers 2022 and the first months of 2023 only; there is no earlier or later water-quality data in this snapshot, and none at all for any other lake or river."
-  },
-  {
     "id": "src-unepgrid-hydrogeology",
     "name": "Armenian hydrogeology and groundwater zones (Sustainable Caucasus GeoNode)",
     "organization": "UNEP/GRID-Geneva with REC Caucasus",
@@ -188,5 +178,35 @@
     "status": "official",
     "license": "Public sector information, Republic of Armenia",
     "notes": "Official national statistics, per marz, from 'Marzes of the Republic of Armenia and Yerevan city in figures, 2024', NATURE SPHERE chapter. Abstraction, consumption, transit losses and wastewater discharge run 2021-2023; the split by purpose runs 2019-2023. Units are million cubic metres. This is REPORTED use, collected from water users by the statistical committee — not metered abstraction, and not the same as the licensed volumes in the State Water Cadastre's permits. Abstraction exceeds consumption because water is lost in transit, so the two must not be used interchangeably. Yerevan is reported as a city alongside the ten marzes. Extracted from the published PDF tables into rows; the agent reads the rows, never the document."
+  },
+  {
+    "id": "src-swcadastre-permits",
+    "name": "State Water Cadastre of Armenia — water-use permits",
+    "organization": "Ministry of Environment of the Republic of Armenia",
+    "url": "http://swcadastre.env.am/WaterIntakeDischarge.aspx",
+    "retrieved_at": "2026-08-08",
+    "status": "official",
+    "license": "Public sector information, Republic of Armenia",
+    "notes": "Official water-use permit register. Quantities are licensed maxima, not actual withdrawals or consumption. The committed subset contains rows whose abstraction-location text identifies Yerevan. Locations are free text and have not been converted into map coordinates."
+  },
+  {
+    "id": "src-sevan-water-quality",
+    "name": "Lake Sevan water-quality status classes, 2022-2023",
+    "organization": "Ministry of Environment of the Republic of Armenia",
+    "url": "https://data.opendata.am/dataset/daily-monitoring-of-rivers-lakes-and-water-reservoirs",
+    "retrieved_at": "2026-08-08",
+    "status": "official",
+    "license": "Other (Public Domain)",
+    "notes": "379 monthly status classes for monitoring points on Great and Small Sevan, 2022-01-31 to 2023-02-28. THIS IS AN ORDINAL CLASS, NOT A MEASUREMENT: 1 is best and 5 is worst, and the value cannot be averaged with, converted into, or reported as a concentration. The source publishes no laboratory numbers, so none are given here. The overall class already applies the worst-performing-element rule, so it is not an average of the determinands. Several monitoring points and depths are recorded per month, each as its own row, so aggregating a period returns the best, mean and worst class across points — the maximum is the worst point, not an outlier to discard. Covers 2022 and the first months of 2023 only; there is no earlier or later water-quality data in this snapshot, and none at all for any other lake or river."
+  },
+  {
+    "id": "src-osm-permit-holder-locations",
+    "name": "OpenStreetMap permit-holder location candidates via Nominatim",
+    "organization": "OpenStreetMap contributors",
+    "url": "https://www.openstreetmap.org/",
+    "retrieved_at": "2026-08-08",
+    "status": "secondary",
+    "license": "Open Database License (ODbL)",
+    "notes": "Named company or facility matches for a subset of Yerevan permit holders. Points are not verified wells, abstraction sites or discharge outlets; unmatched and ambiguous holders are withheld."
   }
 ]
