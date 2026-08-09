@@ -47,7 +47,12 @@ class Settings:
         order = os.environ.get("DEEPSEEK_PROVIDER_ORDER", "").strip()
         self.deepseek_provider_order = [p.strip() for p in order.split(",") if p.strip()]
 
-        self.agent_max_tool_rounds = int(os.environ.get("OPENWATER_MAX_TOOL_ROUNDS", "6"))
+        # Raised from 6: the data bank roughly tripled, so a question that touches
+        # several layers and metrics legitimately needs more exploration before
+        # it can answer. Running out is no longer fatal — the agent is forced to
+        # answer from partial results — but hitting the ceiling still costs
+        # completeness.
+        self.agent_max_tool_rounds = int(os.environ.get("OPENWATER_MAX_TOOL_ROUNDS", "9"))
         self.agent_timeout_seconds = float(os.environ.get("OPENWATER_AGENT_TIMEOUT", "120"))
 
     @property
