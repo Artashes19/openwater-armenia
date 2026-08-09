@@ -1,14 +1,16 @@
 :root {
-  --bg: #0b1219;
-  --panel: #131c27;
-  --panel-2: #18232f;
-  --border: #263447;
-  --text: #dce6f2;
-  --muted: #8698ad;
-  --accent: #4aa3df;
-  --accent-2: #5ce1e6;
-  --warn: #f0a63a;
-  --error: #ef6461;
+  /* Light theme. The map is an OpenStreetMap raster, which is light, so the
+     chrome around it now matches instead of framing it in near-black. */
+  --bg: #f6f8fa;
+  --panel: #ffffff;
+  --panel-2: #eef2f6;
+  --border: #d3dbe4;
+  --text: #16202c;
+  --muted: #5b6b7d;
+  --accent: #1d6fa5;
+  --accent-2: #0f766e;
+  --warn: #b45309;
+  --error: #b91c1c;
   font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
@@ -106,7 +108,7 @@ body {
   height: 11px;
   border-radius: 3px;
   flex: none;
-  border: 1px solid rgba(255, 255, 255, 0.25);
+  border: 1px solid rgba(0, 0, 0, 0.22);
 }
 
 .button-row { display: flex; gap: 6px; margin-bottom: 6px; flex-wrap: wrap; }
@@ -125,7 +127,7 @@ button {
 
 button:hover:not(:disabled) { border-color: var(--accent); }
 button:disabled { opacity: 0.5; cursor: not-allowed; }
-button.active { background: var(--accent); border-color: var(--accent); color: #05121c; font-weight: 600; }
+button.active { background: var(--accent); border-color: var(--accent); color: #ffffff; font-weight: 600; }
 button.secondary { font-size: 11.5px; color: var(--muted); }
 
 .hint { font-size: 11.5px; color: var(--accent-2); margin: 4px 0 0; min-height: 16px; }
@@ -218,10 +220,10 @@ textarea:focus { outline: none; border-color: var(--accent); }
   vertical-align: middle;
 }
 
-.badge-official  { background: #1f6f43; color: #d6ffe8; }
-.badge-secondary { background: #23507d; color: #d6ecff; }
-.badge-derived   { background: #6b5220; color: #ffeccc; }
-.badge-simulated { background: #6d2740; color: #ffd9e4; }
+.badge-official  { background: #dcfce7; color: #14532d; }
+.badge-secondary { background: #dbeafe; color: #1e3a8a; }
+.badge-derived   { background: #fef3c7; color: #78350f; }
+.badge-simulated { background: #fee2e2; color: #7f1d1d; }
 
 .warnings {
   background: rgba(240, 166, 58, 0.1);
@@ -275,7 +277,7 @@ table.props td { padding: 2px 0; word-break: break-word; }
   gap: 8px;
   padding: 8px 12px;
   border-bottom: 1px solid var(--border);
-  background: var(--panel, #131b26);
+  background: var(--panel);
   position: sticky;
   top: 0;
   z-index: 2;
@@ -299,8 +301,8 @@ table.props td { padding: 2px 0; word-break: break-word; }
   cursor: pointer;
 }
 
-.icon-button:hover { background: rgba(255, 255, 255, 0.08); }
-.icon-button[aria-pressed="true"] { border-color: #4aa3df; color: #9ccdf0; }
+.icon-button:hover { background: rgba(0, 0, 0, 0.06); }
+.icon-button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 
 #chat-open {
   display: none;
@@ -311,15 +313,15 @@ table.props td { padding: 2px 0; word-break: break-word; }
   padding: 7px 14px;
   border-radius: 8px;
   border: 1px solid var(--border);
-  background: #1b2634;
-  color: #dce6f2;
+  background: var(--panel);
+  color: var(--text);
   font-size: 13px;
   cursor: pointer;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 4px 14px rgba(15, 30, 50, 0.16);
 }
 
 #chat-open.visible { display: block; }
-#chat-open:hover { background: #24344a; }
+#chat-open:hover { background: var(--panel-2); }
 
 /* Closed: collapse the third column entirely. */
 #app.chat-closed {
@@ -340,8 +342,8 @@ table.props td { padding: 2px 0; word-break: break-word; }
   width: 380px;
   border: 1px solid var(--border);
   border-radius: 10px;
-  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.55);
-  background: var(--bg, #0e1621);
+  box-shadow: 0 10px 32px rgba(15, 30, 50, 0.22);
+  background: var(--panel);
   z-index: 4;
 }
 
@@ -358,14 +360,14 @@ table.props td { padding: 2px 0; word-break: break-word; }
 
 .feature-list li {
   padding: 3px 0;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  border-bottom: 1px solid var(--border);
 }
 
 .link-button {
   background: none;
   border: none;
   padding: 0;
-  color: #7fc4ff;
+  color: var(--accent);
   font: inherit;
   text-align: left;
   cursor: pointer;
@@ -373,25 +375,25 @@ table.props td { padding: 2px 0; word-break: break-word; }
   text-underline-offset: 2px;
 }
 
-.link-button:hover { color: #b6dfff; }
+.link-button:hover { color: #0f4c75; }
 
 /* -- scenario heatmap ----------------------------------------------------- */
 .scenario-button { width: 100%; }
-.scenario-button.active { background: #7f1d1d; border-color: #b91c1c; color: #fee2e2; }
+.scenario-button.active { background: #b91c1c; border-color: #991b1b; color: #ffffff; }
 
 .scenario-banner {
   margin: 10px 0 8px;
   padding: 7px 9px;
   border-left: 3px solid #dc2626;
-  background: rgba(220, 38, 38, 0.12);
-  color: #fecaca;
+  background: #fef2f2;
+  color: #7f1d1d;
   font-size: 11px;
   line-height: 1.45;
   letter-spacing: 0.01em;
 }
 
 .scenario-scale { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
-.scenario-scale span { font-size: 10px; color: var(--muted, #8fa3bf); }
+.scenario-scale span { font-size: 10px; color: var(--muted); }
 .scenario-scale .ramp {
   flex: 1;
   height: 8px;
@@ -400,15 +402,15 @@ table.props td { padding: 2px 0; word-break: break-word; }
 }
 
 .scenario-table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
-.scenario-table td { padding: 2px 0; border-bottom: 1px solid rgba(255,255,255,0.05); }
-.scenario-table td.num { text-align: right; font-variant-numeric: tabular-nums; color: #fca5a5; }
+.scenario-table td { padding: 2px 0; border-bottom: 1px solid var(--border); }
+.scenario-table td.num { text-align: right; font-variant-numeric: tabular-nums; color: #b91c1c; }
 .scenario-limits { margin-top: 8px; font-size: 11px; }
-.scenario-limits summary { cursor: pointer; color: var(--muted, #8fa3bf); }
-.scenario-limits ul { margin: 6px 0 0 14px; padding: 0; color: var(--muted, #8fa3bf); line-height: 1.5; }
+.scenario-limits summary { cursor: pointer; color: var(--muted); }
+.scenario-limits ul { margin: 6px 0 0 14px; padding: 0; color: var(--muted); line-height: 1.5; }
 
 .scenario-headrow {
   display: flex; justify-content: space-between; gap: 6px;
   font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em;
-  color: var(--muted, #8fa3bf); margin: 6px 0 2px;
+  color: var(--muted); margin: 6px 0 2px;
 }
-.scenario-table td.agri { color: #a3b18a; }
+.scenario-table td.agri { color: #3f6212; }

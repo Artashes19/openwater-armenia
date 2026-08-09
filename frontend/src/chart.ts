@@ -69,9 +69,9 @@ export function renderChart(
     <svg viewBox="0 0 ${WIDTH} ${HEIGHT}" class="chart" role="img"
          aria-label="${metric} over time">
       <line x1="${PADDING.left}" y1="${PADDING.top}" x2="${PADDING.left}"
-            y2="${PADDING.top + plotHeight}" stroke="#3b4a5e" />
+            y2="${PADDING.top + plotHeight}" stroke="#cbd5e1" />
       <line x1="${PADDING.left}" y1="${PADDING.top + plotHeight}" x2="${WIDTH - PADDING.right}"
-            y2="${PADDING.top + plotHeight}" stroke="#3b4a5e" />
+            y2="${PADDING.top + plotHeight}" stroke="#cbd5e1" />
       <text x="4" y="${PADDING.top + 4}" class="axis">${format(maxValue)}</text>
       <text x="4" y="${PADDING.top + plotHeight}" class="axis">${format(minValue)}</text>
       <text x="${PADDING.left}" y="${HEIGHT - 6}" class="axis">${dateLabel(minTime)}</text>

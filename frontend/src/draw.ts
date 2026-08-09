@@ -35,20 +35,20 @@ export function createDrawController(
     id: 'draft-fill',
     type: 'fill',
     source: 'draft',
-    paint: { 'fill-color': '#5ce1e6', 'fill-opacity': 0.12 },
+    paint: { 'fill-color': '#0f766e', 'fill-opacity': 0.14 },
   });
   map.addLayer({
     id: 'draft-line',
     type: 'line',
     source: 'draft',
-    paint: { 'line-color': '#5ce1e6', 'line-width': 2, 'line-dasharray': [1.5, 1] },
+    paint: { 'line-color': '#0f766e', 'line-width': 2.2, 'line-dasharray': [1.5, 1] },
   });
   map.addLayer({
     id: 'draft-vertex',
     type: 'circle',
     source: 'draft',
     filter: ['==', ['geometry-type'], 'Point'],
-    paint: { 'circle-radius': 4, 'circle-color': '#5ce1e6' },
+    paint: { 'circle-radius': 4, 'circle-color': '#0f766e' },
   });
 
   let mode: DrawMode = null;
