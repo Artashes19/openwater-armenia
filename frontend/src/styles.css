@@ -374,3 +374,34 @@ table.props td { padding: 2px 0; word-break: break-word; }
 }
 
 .link-button:hover { color: #b6dfff; }
+
+/* -- scenario heatmap ----------------------------------------------------- */
+.scenario-button { width: 100%; }
+.scenario-button.active { background: #7f1d1d; border-color: #b91c1c; color: #fee2e2; }
+
+.scenario-banner {
+  margin: 10px 0 8px;
+  padding: 7px 9px;
+  border-left: 3px solid #dc2626;
+  background: rgba(220, 38, 38, 0.12);
+  color: #fecaca;
+  font-size: 11px;
+  line-height: 1.45;
+  letter-spacing: 0.01em;
+}
+
+.scenario-scale { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+.scenario-scale span { font-size: 10px; color: var(--muted, #8fa3bf); }
+.scenario-scale .ramp {
+  flex: 1;
+  height: 8px;
+  border-radius: 2px;
+  background: linear-gradient(to right, #fee5d9, #fcae91, #fb6a4a, #de2d26, #a50f15);
+}
+
+.scenario-table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+.scenario-table td { padding: 2px 0; border-bottom: 1px solid rgba(255,255,255,0.05); }
+.scenario-table td.num { text-align: right; font-variant-numeric: tabular-nums; color: #fca5a5; }
+.scenario-limits { margin-top: 8px; font-size: 11px; }
+.scenario-limits summary { cursor: pointer; color: var(--muted, #8fa3bf); }
+.scenario-limits ul { margin: 6px 0 0 14px; padding: 0; color: var(--muted, #8fa3bf); line-height: 1.5; }

@@ -243,3 +243,53 @@ def test_all_twelve_yerevan_districts_are_present(seed_store: DataStore):
     districts = seed_store.by_layer["districts"]
     assert len(districts) == 12
     assert all(d.properties.get("parent_admin_id") == "admin:adm1:yerevan" for d in districts)
+
+
+# -- scenario heatmap -------------------------------------------------------
+# The scenario is the one place invented numbers exist. These tests exist to
+# keep it quarantined: it must never leak into the observation store, and it
+# must never stop declaring itself simulated.
+
+def test_scenario_is_not_in_the_observation_store(seed_store: DataStore):
+    """A mocked figure must not be reachable as a measurement."""
+    from openwater.scenario import water_balance
+
+    water_balance(seed_store, year=2023)
+    metrics = set(seed_store.observations["metric"].unique())
+    for invented in ("industrial_demand_mcm", "demand_supply_ratio", "stress_index"):
+        assert invented not in metrics
+    assert "src-scenario" not in seed_store.sources
+    assert not any("scenario" in s.lower() for s in seed_store.sources)
+
+
+def test_scenario_declares_itself_simulated(seed_store: DataStore):
+    from openwater.scenario import water_balance
+
+    result = water_balance(seed_store, year=2023)
+    assert result["status"] == "simulated"
+    assert "SCENARIO" in result["headline"]
+    assert result["components"]["industrial_demand_mcm"]["status"] == "simulated"
+    assert len(result["limitations"]) >= 4
+
+
+def test_scenario_is_reproducible(seed_store: DataStore):
+    """A demo figure that changes between refreshes cannot be discussed."""
+    from openwater.scenario import water_balance
+
+    first = water_balance(seed_store, year=2023, seed="fixed")
+    second = water_balance(seed_store, year=2023, seed="fixed")
+    assert first["marzes"] == second["marzes"]
+    different = water_balance(seed_store, year=2023, seed="other")
+    assert different["marzes"] != first["marzes"]
+
+
+def test_scenario_covers_every_marz_with_real_inputs(seed_store: DataStore):
+    from openwater.scenario import water_balance
+
+    result = water_balance(seed_store, year=2023)
+    assert len(result["marzes"]) == 11
+    assert not result["missing_rainfall_for"], result["missing_rainfall_for"]
+    for record in result["marzes"]:
+        assert record["population"] > 0, record["name"]
+        assert record["supply_mcm"] and record["supply_mcm"] > 0, record["name"]
+        assert 0.0 <= record["stress_index"] <= 1.0

@@ -122,6 +122,7 @@ export interface MapHandles {
   setResultLayer(name: string, collection: GeoJSON.FeatureCollection | null): void;
   fitBounds(bbox: [number, number, number, number]): void;
   setBasemap(enabled: boolean): void;
+  setStressHeatmap(byFeatureId: Record<string, number> | null): void;
   viewport(): { west: number; south: number; east: number; north: number };
   featureById(id: string): GeoJSON.Feature | undefined;
 }
@@ -203,6 +204,9 @@ export async function createMap(
     map.addSource(layer, {
       type: 'geojson',
       data: collections.get(layer) ?? empty,
+      // feature-state requires stable feature ids; the scenario heatmap writes
+      // per-marz values onto the admin source through it.
+      generateId: true,
     });
   });
 
@@ -302,6 +306,25 @@ export async function createMap(
       map.fitBounds(bbox, { padding: 80, maxZoom: 12, duration: 700 });
     },
 
+    setStressHeatmap(byFeatureId) {
+      const on = byFeatureId !== null;
+      for (const id of ['stress-fill', 'stress-outline']) {
+        if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
+      }
+      // feature-state needs the source feature's own id, so the admin features
+      // are matched by their index in the loaded collection.
+      const collection = collections.get('admin');
+      if (!collection) return;
+      collection.features.forEach((feature, index) => {
+        const key = (feature.properties as { id?: string } | null)?.id;
+        const value = on && key ? byFeatureId[key] : undefined;
+        map.setFeatureState(
+          { source: 'admin', id: index },
+          { stress: value === undefined ? -1 : value },
+        );
+      });
+    },
+
     setBasemap(enabled) {
       // The basemap ships in the base style now, so this only hides it.
       if (map.getLayer(BASEMAP_SOURCE)) {
@@ -361,6 +384,38 @@ function addDataLayers(map: MapLibreMap): void {
     filter: ['==', ['get', 'admin_level'], 'marz'],
     paint: { 'fill-color': '#ffffff', 'fill-opacity': 0.01 },
   });
+  // Scenario choropleth. Drawn over admin but under every water layer, so the
+  // rivers and lakes it is meant to explain stay legible on top of it.
+  map.addLayer({
+    id: 'stress-fill',
+    type: 'fill',
+    source: 'admin',
+    layout: { visibility: 'none' },
+    filter: ['==', ['get', 'admin_level'], 'marz'],
+    paint: {
+      // 'stress' is written onto the admin features at runtime by
+      // setStressHeatmap; absent means transparent rather than dark.
+      'fill-color': [
+        'interpolate', ['linear'], ['coalesce', ['feature-state', 'stress'], -1],
+        -1, 'rgba(0,0,0,0)',
+        0, '#fee5d9',
+        0.25, '#fcae91',
+        0.5, '#fb6a4a',
+        0.75, '#de2d26',
+        1, '#a50f15',
+      ],
+      'fill-opacity': ['case', ['==', ['coalesce', ['feature-state', 'stress'], -1], -1], 0, 0.72],
+    },
+  });
+  map.addLayer({
+    id: 'stress-outline',
+    type: 'line',
+    source: 'admin',
+    layout: { visibility: 'none' },
+    filter: ['==', ['get', 'admin_level'], 'marz'],
+    paint: { 'line-color': '#7f1d1d', 'line-width': 1.4, 'line-opacity': 0.9 },
+  });
+
   map.addLayer({
     id: 'admin-line',
     type: 'line',

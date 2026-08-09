@@ -79,3 +79,25 @@ export interface DemoQuestion {
   question: string;
   expects: Record<string, unknown>;
 }
+
+export interface ScenarioMarz {
+  feature_id: string;
+  name: string;
+  rainfall_mm: number | null;
+  supply_mcm: number | null;
+  population: number;
+  municipal_demand_mcm: number | null;
+  industrial_demand_mcm: number | null;
+  demand_mcm: number | null;
+  demand_supply_ratio: number | null;
+  stress_index: number | null;
+}
+
+export interface WaterBalanceScenario {
+  scenario: string;
+  status: string;
+  year: number;
+  headline: string;
+  limitations: string[];
+  marzes: ScenarioMarz[];
+}

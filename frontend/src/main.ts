@@ -1,7 +1,7 @@
 import 'maplibre-gl/dist/maplibre-gl.css';
 import './styles.css';
 
-import { ask, fetchDemo, fetchFeature, fetchHealth, fetchObservations, fetchSources } from './api';
+import { ask, fetchDemo, fetchFeature, fetchHealth, fetchObservations, fetchSources, fetchWaterBalance } from './api';
 import { createDrawController, type DrawMode } from './draw';
 import { createMap, LAYER_LABELS, LAYER_ORDER, LAYER_COLORS, type MapHandles } from './map';
 import { escapeHtml, renderAnswer, renderFeatureDetails, renderHighlightedFeatures, renderObservationChart } from './panels';
@@ -41,6 +41,7 @@ async function boot(): Promise<void> {
   await buildDemoQuestions();
 
   buildChatControls();
+  buildScenarioControls();
 
   $('#ask-button').addEventListener('click', () => void onAsk());
   $('#question').addEventListener('keydown', (event) => {
@@ -112,6 +113,68 @@ function buildChatControls(): void {
 
   setPinned(true);
   setOpen(true);
+}
+
+// -- scenario heatmap -------------------------------------------------------
+// A what-if layer, served from /api/scenario, not /api/layers. Its industrial
+// component is invented and its municipal one is a national total split by
+// population, so the banner and per-marz readout say so every time it is on.
+function buildScenarioControls(): void {
+  const button = $('#heatmap-toggle') as HTMLButtonElement;
+  const legend = $('#heatmap-legend');
+  let on = false;
+
+  button.addEventListener('click', async () => {
+    if (on) {
+      handles.setStressHeatmap(null);
+      legend.innerHTML = '';
+      button.textContent = 'Show water-stress heatmap';
+      button.classList.remove('active');
+      on = false;
+      return;
+    }
+
+    button.disabled = true;
+    legend.innerHTML = '<span class="muted small">Computing…</span>';
+    try {
+      const scenario = await fetchWaterBalance(2023);
+      const byId: Record<string, number> = {};
+      for (const marz of scenario.marzes) {
+        if (marz.stress_index !== null) byId[marz.feature_id] = marz.stress_index;
+      }
+      handles.setStressHeatmap(byId);
+
+      const rows = scenario.marzes
+        .filter((m) => m.demand_supply_ratio !== null)
+        .map(
+          (m) => `<tr>
+            <td>${escapeHtml(m.name)}</td>
+            <td class="num">${(m.demand_supply_ratio as number).toFixed(2)}×</td>
+          </tr>`,
+        )
+        .join('');
+
+      legend.innerHTML = `
+        <div class="scenario-banner">SIMULATED SCENARIO — not a measurement.
+          Industrial demand is invented; municipal demand is a national total
+          split by population.</div>
+        <div class="scenario-scale">
+          <span>less</span><i class="ramp"></i><span>more</span>
+        </div>
+        <table class="scenario-table"><tbody>${rows}</tbody></table>
+        <details class="scenario-limits">
+          <summary>What this does not show</summary>
+          <ul>${scenario.limitations.map((l) => `<li>${escapeHtml(l)}</li>`).join('')}</ul>
+        </details>`;
+      button.textContent = 'Hide water-stress heatmap';
+      button.classList.add('active');
+      on = true;
+    } catch (error) {
+      legend.innerHTML = `<span class="error">${escapeHtml((error as Error).message)}</span>`;
+    } finally {
+      button.disabled = false;
+    }
+  });
 }
 
 // -- region -----------------------------------------------------------------
