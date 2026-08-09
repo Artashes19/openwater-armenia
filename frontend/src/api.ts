@@ -1,4 +1,7 @@
-import type { AgentResponse, DemoQuestion, LayerName, MapContext, Observation, Source } from './types';
+import type {
+  AgentResponse, DemoQuestion, LayerName, MapContext, Observation, Source,
+  WaterBalanceScenario,
+} from './types';
 
 async function get<T>(path: string): Promise<T> {
   const response = await fetch(path);
@@ -60,3 +63,6 @@ export async function ask(question: string, context: MapContext): Promise<AgentR
   }
   return response.json() as Promise<AgentResponse>;
 }
+
+export const fetchWaterBalance = (year = 2023) =>
+  get<WaterBalanceScenario>(`/api/scenario/water-balance?year=${year}`);

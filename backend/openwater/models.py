@@ -30,6 +30,8 @@ FeatureKind = Literal[
     "utility",
     # Sub-marz administrative units (Yerevan's 12 districts).
     "district",
+    # Inhabited places: cities, towns, villages, hamlets.
+    "settlement",
 ]
 
 # Layer names shared with the frontend. One layer per toggleable map layer.
@@ -46,6 +48,7 @@ LayerName = Literal[
     "groundwater",
     "utilities",
     "districts",
+    "settlements",
 ]
 
 

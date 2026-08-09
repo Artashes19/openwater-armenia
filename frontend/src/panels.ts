@@ -139,6 +139,39 @@ export function renderFeatureDetails(
     <div id="feature-chart"></div>`;
 }
 
+/** What the last answer put on the map, when it named more than one feature.
+ *
+ * Showing the details of one arbitrary feature out of forty would be a guess at
+ * which one the user cares about, so the panel lists them and lets the user
+ * pick. Each row carries its id, which is what the click handler needs.
+ */
+export function renderHighlightedFeatures(
+  features: { id: string; name: string; kind: string }[],
+  total: number,
+): string {
+  const shown = features
+    .map(
+      (feature) => `
+      <li>
+        <button type="button" class="link-button" data-feature-id="${escapeHtml(feature.id)}">
+          ${escapeHtml(feature.name || feature.id)}
+        </button>
+        <span class="muted small"> · ${escapeHtml(feature.kind)}</span>
+      </li>`,
+    )
+    .join('');
+
+  const more = total > features.length
+    ? `<p class="muted small">…and ${total - features.length} more highlighted on the map.</p>`
+    : '';
+
+  return `
+    <div class="muted small">The answer highlighted ${total} feature${total === 1 ? '' : 's'}.
+      Pick one to see its details and chart.</div>
+    <ul class="feature-list">${shown}</ul>
+    ${more}`;
+}
+
 export function renderObservationChart(
   observations: Observation[],
   metric: string,

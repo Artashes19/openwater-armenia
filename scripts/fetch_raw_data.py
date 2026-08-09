@@ -53,7 +53,10 @@ area["ISO3166-1"="AM"][admin_level=2]->.a;
 out geom;
 """
 
-# Settlements, used to place and name derived observation points on rivers.
+# Settlements. This is deliberately city|town only: it feeds the DERIVED
+# observation points, which are meant to sit near sizeable places on rivers.
+# The full settlement list, including the 988 villages this filter excludes,
+# is fetched separately by scripts/fetch_settlements.py into its own layer.
 Q_SETTLEMENTS = """
 [out:json][timeout:180];
 area["ISO3166-1"="AM"][admin_level=2]->.a;

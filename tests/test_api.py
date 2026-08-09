@@ -23,7 +23,7 @@ def test_layers_are_listed(client: TestClient):
     layers = {layer["name"] for layer in client.get("/api/layers").json()["layers"]}
     assert layers == {
         "admin", "rivers", "lakes", "reservoirs", "stations", "reaches",
-        "gauges", "groundwater", "utilities", "districts",
+        "gauges", "groundwater", "utilities", "districts", "settlements",
     }
 
 
@@ -31,7 +31,7 @@ def test_layers_are_listed(client: TestClient):
     "layer",
     [
         "admin", "rivers", "lakes", "reservoirs", "stations", "reaches",
-        "gauges", "groundwater", "utilities", "districts",
+        "gauges", "groundwater", "utilities", "districts", "settlements",
     ],
 )
 def test_layer_returns_valid_geojson(client: TestClient, layer: str):

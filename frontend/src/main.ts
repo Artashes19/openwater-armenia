@@ -1,10 +1,10 @@
 import 'maplibre-gl/dist/maplibre-gl.css';
 import './styles.css';
 
-import { ask, fetchDemo, fetchFeature, fetchHealth, fetchObservations, fetchSources } from './api';
-import { boundsToPolygon, createDrawController, type DrawMode } from './draw';
+import { ask, fetchDemo, fetchFeature, fetchHealth, fetchObservations, fetchSources, fetchWaterBalance } from './api';
+import { createDrawController, type DrawMode } from './draw';
 import { createMap, LAYER_LABELS, LAYER_ORDER, LAYER_COLORS, type MapHandles } from './map';
-import { escapeHtml, renderAnswer, renderFeatureDetails, renderObservationChart } from './panels';
+import { escapeHtml, renderAnswer, renderFeatureDetails, renderHighlightedFeatures, renderObservationChart } from './panels';
 import type { AgentResponse, DemoQuestion, LayerName, MapContext, Source } from './types';
 
 const $ = <T extends HTMLElement>(selector: string): T => {
@@ -44,9 +44,8 @@ async function boot(): Promise<void> {
   buildDrawControls();
   await buildDemoQuestions();
 
-  $('#basemap-toggle').addEventListener('change', (event) => {
-    handles.setBasemap((event.target as HTMLInputElement).checked);
-  });
+  buildChatControls();
+  buildScenarioControls();
 
   $('#ask-button').addEventListener('click', () => void onAsk());
   $('#question').addEventListener('keydown', (event) => {
@@ -60,7 +59,9 @@ async function boot(): Promise<void> {
 // -- layers -----------------------------------------------------------------
 function buildLayerControls(): void {
   const container = $('#layer-controls');
-  container.innerHTML = LAYER_ORDER.map(
+  // 'admin' has no toggle: its marz outlines are context rather than a dataset
+  // to switch on and off, and the OSM basemap already carries place names.
+  container.innerHTML = LAYER_ORDER.filter((layer) => layer !== 'admin').map(
     (layer) => `
       <label class="checkbox">
         <input type="checkbox" data-layer="${layer}" ${handles.isLayerVisible(layer) ? 'checked' : ''} />
@@ -81,6 +82,108 @@ function syncLayerCheckbox(layer: LayerName, visible: boolean): void {
   if (input) input.checked = visible;
 }
 
+// -- chat panel -------------------------------------------------------------
+// Three states, because the panel competes with the map for width:
+//   pinned    docked in the grid, map narrower  (default)
+//   floating  overlays the map, map full width
+//   closed    hidden, reopened from the button over the map
+function buildChatControls(): void {
+  const app = $('#app');
+  const openButton = $('#chat-open');
+  const pinButton = $('#chat-pin');
+
+  const setOpen = (open: boolean) => {
+    app.classList.toggle('chat-closed', !open);
+    openButton.classList.toggle('visible', !open);
+    // The map keeps its own size, so it has to be told the box changed.
+    setTimeout(() => handles.map.resize(), 220);
+  };
+
+  const setPinned = (pinned: boolean) => {
+    app.classList.toggle('chat-floating', !pinned);
+    pinButton.textContent = pinned ? 'Pinned' : 'Floating';
+    pinButton.setAttribute('aria-pressed', String(pinned));
+    pinButton.title = pinned
+      ? 'Unpin — let the chat float over the map'
+      : 'Pin — dock the chat beside the map';
+    setTimeout(() => handles.map.resize(), 220);
+  };
+
+  $('#chat-close').addEventListener('click', () => setOpen(false));
+  openButton.addEventListener('click', () => setOpen(true));
+  pinButton.addEventListener('click', () => {
+    setPinned(app.classList.contains('chat-floating'));
+  });
+
+  setPinned(true);
+  setOpen(true);
+}
+
+// -- scenario heatmap -------------------------------------------------------
+// Served from /api/scenario rather than /api/layers: it is an INDICATOR built
+// on top of the data, not a measured series, so it stays out of the layer list
+// and the agent's tools. Demand is official Armstat consumption; supply is a
+// rainfall estimate, and the banner says which is which.
+function buildScenarioControls(): void {
+  const button = $('#heatmap-toggle') as HTMLButtonElement;
+  const legend = $('#heatmap-legend');
+  let on = false;
+
+  button.addEventListener('click', async () => {
+    if (on) {
+      handles.setStressHeatmap(null);
+      legend.innerHTML = '';
+      button.textContent = 'Show water-stress heatmap';
+      button.classList.remove('active');
+      on = false;
+      return;
+    }
+
+    button.disabled = true;
+    legend.innerHTML = '<span class="muted small">Computing…</span>';
+    try {
+      const scenario = await fetchWaterBalance(2023);
+      const byId: Record<string, number> = {};
+      for (const marz of scenario.marzes) {
+        if (marz.stress_index !== null) byId[marz.feature_id] = marz.stress_index;
+      }
+      handles.setStressHeatmap(byId);
+
+      const rows = scenario.marzes
+        .filter((m) => m.demand_supply_ratio !== null)
+        .map(
+          (m) => `<tr>
+            <td>${escapeHtml(m.name)}</td>
+            <td class="num">${(m.demand_supply_ratio as number).toFixed(2)}×</td>
+            <td class="num agri">${m.agriculture_share_pct ?? '–'}%</td>
+          </tr>`,
+        )
+        .join('');
+
+      legend.innerHTML = `
+        <div class="scenario-banner">Official Armstat water use (${scenario.year})
+          against rainfall-derived supply. Demand is measured; supply is
+          modelled and ignores rivers rising outside the marz.</div>
+        <div class="scenario-headrow"><span>marz</span><span>use ÷ supply</span><span>agri</span></div>
+        <div class="scenario-scale">
+          <span>less</span><i class="ramp"></i><span>more</span>
+        </div>
+        <table class="scenario-table"><tbody>${rows}</tbody></table>
+        <details class="scenario-limits">
+          <summary>What this does not show</summary>
+          <ul>${scenario.limitations.map((l) => `<li>${escapeHtml(l)}</li>`).join('')}</ul>
+        </details>`;
+      button.textContent = 'Hide water-stress heatmap';
+      button.classList.add('active');
+      on = true;
+    } catch (error) {
+      legend.innerHTML = `<span class="error">${escapeHtml((error as Error).message)}</span>`;
+    } finally {
+      button.disabled = false;
+    }
+  });
+}
+
 // -- region -----------------------------------------------------------------
 function buildDrawControls(): void {
   const controller = createDrawController(
@@ -99,20 +202,11 @@ function buildDrawControls(): void {
 
   document.querySelectorAll<HTMLButtonElement>('[data-draw]').forEach((button) => {
     button.addEventListener('click', () => {
-      const action = button.dataset.draw as DrawMode | 'viewport' | 'clear';
+      const action = button.dataset.draw as DrawMode | 'clear';
       if (action === 'clear') {
         controller.clear();
         handles.setHighlight([]);
         handles.setResultLayer('', null);
-        syncDrawButtons(null);
-        return;
-      }
-      if (action === 'viewport') {
-        controller.setMode(null);
-        region = boundsToPolygon(handles.viewport());
-        regionOrigin = 'viewport';
-        handles.setRegion(region);
-        updateRegionStatus();
         syncDrawButtons(null);
         return;
       }
@@ -203,14 +297,19 @@ async function onAsk(): Promise<void> {
   const button = $('#ask-button') as HTMLButtonElement;
   button.disabled = true;
   panel.innerHTML = '<h2>Answer</h2><p class="muted">Running deterministic tools…</p>';
+  // The old answer's selection is not this answer's selection. Say so while the
+  // new one runs rather than leaving the previous feature sitting there.
+  $('#feature-details').innerHTML = '<span class="muted">Answering…</span>';
 
   try {
     const response = await ask(question, currentContext());
     panel.innerHTML = renderAnswer(response);
     wireEvidenceButtons(panel);
-    await applyMapActions(response);
+    const highlighted = await applyMapActions(response);
+    await syncSelectionPanel(highlighted);
   } catch (error) {
     panel.innerHTML = `<h2>Answer</h2><div class="error">${escapeHtml((error as Error).message)}</div>`;
+    $('#feature-details').innerHTML = '<span class="muted">Click a feature on the map.</span>';
   } finally {
     button.disabled = false;
   }
@@ -225,10 +324,11 @@ function wireEvidenceButtons(panel: HTMLElement): void {
   });
 }
 
-async function applyMapActions(response: AgentResponse): Promise<void> {
+async function applyMapActions(response: AgentResponse): Promise<string[] | null> {
   // The agent often emits one highlight action per group it found. They are
   // parts of a single result, so they accumulate rather than replace.
   const highlighted = new Set<string>();
+  let openedExplicitly = false;
 
   for (const action of response.map_actions) {
     switch (action.action) {
@@ -248,15 +348,61 @@ async function applyMapActions(response: AgentResponse): Promise<void> {
         break;
       case 'open_feature':
         selectedFeatureIds = [action.feature_id];
+        openedExplicitly = true;
         await showFeatureDetails(action.feature_id);
         break;
       case 'open_chart': {
         const featureId = action.feature_ids[0];
-        if (featureId) await showFeatureDetails(featureId);
+        if (featureId) {
+          openedExplicitly = true;
+          await showFeatureDetails(featureId);
+        }
         break;
       }
     }
   }
+  // null means the panel is already showing what the answer opened. Returning
+  // an empty array here instead would read as "nothing was highlighted" and
+  // overwrite those details with the placeholder.
+  return openedExplicitly ? null : [...highlighted];
+}
+
+/** Keep the "Selected feature" panel in step with the answer on screen.
+ *
+ * It used to update only on a map click or the rarer open_feature action, so
+ * after a question that merely highlighted features the panel went on
+ * describing something from an earlier question — stale, and contradicted by
+ * the map beside it.
+ */
+async function syncSelectionPanel(highlighted: string[] | null): Promise<void> {
+  if (highlighted === null) return; // open_feature already filled the panel
+  const panel = $('#feature-details');
+
+  if (!highlighted.length) {
+    // Nothing named. Clearing beats leaving a feature the answer never mentions.
+    panel.innerHTML = '<span class="muted">Click a feature on the map.</span>';
+    return;
+  }
+
+  if (highlighted.length === 1) {
+    await showFeatureDetails(highlighted[0]);
+    return;
+  }
+
+  const resolved = highlighted
+    .map((id) => {
+      const feature = handles.featureById(id);
+      const props = (feature?.properties ?? {}) as { name?: string; kind?: string };
+      return { id, name: props.name ?? id, kind: props.kind ?? 'feature' };
+    })
+    .slice(0, 40);
+
+  panel.innerHTML = renderHighlightedFeatures(resolved, highlighted.length);
+  panel.querySelectorAll<HTMLButtonElement>('[data-feature-id]').forEach((button) => {
+    button.addEventListener('click', () => {
+      void onFeatureClick(button.dataset.featureId as string);
+    });
+  });
 }
 
 // -- demo questions ---------------------------------------------------------

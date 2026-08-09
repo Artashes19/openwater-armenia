@@ -8,7 +8,8 @@ export type LayerName =
   | 'gauges'
   | 'groundwater'
   | 'utilities'
-  | 'districts';
+  | 'districts'
+  | 'settlements';
 
 export interface Viewport {
   west: number;
@@ -77,4 +78,26 @@ export interface DemoQuestion {
   id: string;
   question: string;
   expects: Record<string, unknown>;
+}
+
+export interface ScenarioMarz {
+  feature_id: string;
+  name: string;
+  rainfall_mm: number | null;
+  supply_mcm: number | null;
+  population: number;
+  demand_mcm: number | null;
+  agriculture_share_pct: number | null;
+  transit_loss_pct: number | null;
+  demand_supply_ratio: number | null;
+  stress_index: number | null;
+}
+
+export interface WaterBalanceScenario {
+  scenario: string;
+  status: string;
+  year: number;
+  headline: string;
+  limitations: string[];
+  marzes: ScenarioMarz[];
 }

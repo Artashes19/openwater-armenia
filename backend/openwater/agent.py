@@ -215,6 +215,10 @@ class DeepSeekAgent:
 
         operations: list[str] = []
         used_source_ids: set[str] = set()
+        # Every raw tool result from this run, kept so an evaluator can check
+        # that each number in the prose actually came from a computation. The
+        # formatted `operations` strings are for humans and are lossy.
+        self.tool_results: list[dict[str, Any]] = []
         tool_call_count = 0
         answer_payload: dict[str, Any] | None = None
         fallback_text = ""
@@ -242,6 +246,7 @@ class DeepSeekAgent:
                         name, arguments, self.store, region, context.visible_layers
                     )
                     used_source_ids.update(result.get("source_ids") or [])
+                    self.tool_results.append({"tool": name, "arguments": arguments, "result": result})
                     operations.append(format_trace(name, arguments, result))
                     messages.append(
                         {
@@ -258,6 +263,32 @@ class DeepSeekAgent:
                     operations.append(
                         f"Stopped after {settings.agent_max_tool_rounds} tool rounds"
                     )
+
+            # Out of rounds with nothing submitted. Returning "the agent did not
+            # produce an answer" wastes work already done and reads, in a demo,
+            # as the product simply not functioning. One more turn — with the
+            # tools withdrawn so the only move left is to answer — turns the
+            # dead end into a partial answer that states its own incompleteness.
+            if answer_payload is None and not fallback_text and self.tool_results:
+                messages.append({
+                    "role": "user",
+                    "content": (
+                        "You are out of tool calls. Answer now from the results you "
+                        "already have, by calling submit_answer. Do not ask for more "
+                        "data. Report only what those results support, and say "
+                        "plainly in limitations what you could not finish checking."
+                    ),
+                })
+                final = await self._chat(client, messages, specs)
+                for call in final.get("tool_calls") or []:
+                    if call["function"]["name"] == "submit_answer":
+                        answer_payload = _parse_arguments(call["function"].get("arguments"))
+                        tool_call_count += 1
+                        break
+                if answer_payload is None:
+                    fallback_text = (final.get("content") or "").strip()
+                if answer_payload or fallback_text:
+                    operations.append("Answered from partial results after running out of tool rounds")
 
         return self._build_response(
             answer_payload, fallback_text, operations, used_source_ids, region, tool_call_count

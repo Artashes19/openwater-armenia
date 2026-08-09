@@ -36,14 +36,24 @@ const summary = await page.textContent('#dataset-summary');
 check('backend reached, dataset summary rendered', Boolean(summary?.includes('features')), summary?.trim());
 
 // Layer controls are built from whatever the backend reports, so assert
-// against that rather than a hardcoded count.
-const expectedLayers = await page.evaluate(async () => {
+// against that rather than a hardcoded count. 'admin' is deliberately not
+// exposed as a toggle — its marz outlines are context, not a dataset to switch
+// on and off — so it is the one layer expected to have no checkbox.
+const UNTOGGLED = ['admin'];
+const backendLayers = await page.evaluate(async () => {
   const response = await fetch('/api/layers');
-  return (await response.json()).layers.length;
+  return (await response.json()).layers.map((l) => l.name);
 });
-const layerCount = await page.locator('#layer-controls input[data-layer]').count();
-check('layer controls built', layerCount === expectedLayers,
-  `${layerCount} toggles for ${expectedLayers} layers`);
+const toggles = await page.locator('#layer-controls input[data-layer]').evaluateAll(
+  (els) => els.map((el) => el.dataset.layer),
+);
+const expected = backendLayers.filter((name) => !UNTOGGLED.includes(name));
+const missing = expected.filter((name) => !toggles.includes(name));
+const unexpected = toggles.filter((name) => !expected.includes(name));
+check('layer controls built', missing.length === 0 && unexpected.length === 0,
+  `${toggles.length} toggles for ${backendLayers.length} layers`
+  + (missing.length ? `, missing: ${missing.join(',')}` : '')
+  + (unexpected.length ? `, unexpected: ${unexpected.join(',')}` : ''));
 
 // Nothing in this dataset is simulated; saying so in the UI would be wrong.
 const summaryText = await page.textContent('#dataset-summary');
@@ -72,18 +82,36 @@ await page.locator('#demo-questions-wrapper summary').click();
 const demoCount = await page.locator('.demo-question').count();
 check('demo questions loaded', demoCount >= 5, `${demoCount} questions`);
 
-// Region controls: "Use current view" sets a region without any drawing.
-await page.locator('button[data-draw="viewport"]').click();
-const regionText = await page.textContent('#region-status');
-check('viewport region selectable', Boolean(regionText?.includes('viewport')), regionText?.trim());
+// Rectangle is the only draw mode; polygon, circle and "use current view" were
+// removed. Assert both halves: the one mode arms, and the others are gone.
+const drawButtons = await page.locator('[data-draw]').evaluateAll(
+  (els) => els.map((el) => el.dataset.draw).sort(),
+);
+check('only rectangle selection offered', drawButtons.join(',') === 'clear,rectangle',
+  drawButtons.join(', '));
 
-// Polygon mode should show its hint.
-await page.locator('button[data-draw="polygon"]').click();
+await page.locator('button[data-draw="rectangle"]').click();
 const hint = await page.textContent('#draw-hint');
-check('polygon draw mode arms', Boolean(hint?.includes('Click to add points')), hint?.trim());
+check('rectangle draw mode arms', Boolean(hint?.trim()), hint?.trim());
 await page.keyboard.press('Escape');
-
 await page.locator('button[data-draw="clear"]').click();
+
+// The chat panel docks, floats and closes; closing must widen the map and
+// leave a way back in.
+const mapWidth = () => page.evaluate(() => document.querySelector('#map').getBoundingClientRect().width);
+const pinnedWidth = await mapWidth();
+await page.locator('#chat-pin').click();
+await page.waitForTimeout(600);
+check('unpinning the chat widens the map', (await mapWidth()) > pinnedWidth,
+  `${Math.round(pinnedWidth)}px pinned -> ${Math.round(await mapWidth())}px floating`);
+
+await page.locator('#chat-close').click();
+await page.waitForTimeout(400);
+check('chat closes and offers a way back',
+  !(await page.isVisible('#sidebar-right')) && (await page.isVisible('#chat-open')));
+await page.locator('#chat-open').click();
+await page.waitForTimeout(400);
+check('chat reopens', await page.isVisible('#sidebar-right'));
 
 // Full loop, opt-in because it spends a model call:
 //   AGENT=1 node verify-ui.mjs

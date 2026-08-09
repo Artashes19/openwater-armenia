@@ -222,5 +222,54 @@
     "unit": "class",
     "description": "Official water status class by physico-chemical determinands, 1 (best) to 5 (worst). An ORDINAL CLASS, not a measured concentration — do not average it with other metrics or describe it as a level of any substance. The class already reflects the worst-performing determinand at that point.",
     "higher_is_better": false
+  },
+  {
+    "key": "water_abstraction_mcm",
+    "label": "Water abstracted",
+    "unit": "mln m3",
+    "description": "Official total water taken from surface and groundwater in this marz in a year. Abstraction is what was removed; consumption is what was actually used, and the difference is transit loss.",
+    "higher_is_better": null
+  },
+  {
+    "key": "water_consumption_mcm",
+    "label": "Water used",
+    "unit": "mln m3",
+    "description": "Official total water used in this marz in a year.",
+    "higher_is_better": null
+  },
+  {
+    "key": "water_transit_loss_mcm",
+    "label": "Loss during transit",
+    "unit": "mln m3",
+    "description": "Official water lost between abstraction and use — leakage and conveyance losses. A large share here points at infrastructure, not at demand.",
+    "higher_is_better": false
+  },
+  {
+    "key": "wastewater_discharge_mcm",
+    "label": "Wastewater discharged",
+    "unit": "mln m3",
+    "description": "Official volume of wastewater discharged in this marz.",
+    "higher_is_better": false
+  },
+  {
+    "key": "water_use_drinking_mcm",
+    "label": "Water used for drinking and domestic supply",
+    "unit": "mln m3",
+    "description": "Official share of use going to drinking and household supply.",
+    "higher_is_better": null
+  },
+  {
+    "key": "water_use_industry_mcm",
+    "label": "Water used by industry, communal services and building",
+    "unit": "mln m3",
+    "description": "Official share of use going to industry, communal services and construction.",
+    "higher_is_better": null
+  },
+  {
+    "key": "water_use_agriculture_mcm",
+    "label": "Water used for agriculture, fish breeding and forestry",
+    "unit": "mln m3",
+    "description": "Official share of use going to irrigation, fish breeding and forestry. This is about 87% of Armenia's water use and is very unevenly spread — it dominates any regional comparison, and a regional analysis that omits it will rank the wrong places.",
+    "higher_is_better": null
   }
 ]

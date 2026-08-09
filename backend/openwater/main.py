@@ -21,6 +21,7 @@ from .config import get_settings
 from .context import MapContext, resolve_region
 from .datastore import get_store
 from .demo import DEMO_QUESTIONS, DEMO_REGION
+from .scenario import water_balance
 from .tools import registry, spatial, timeseries
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
@@ -137,6 +138,21 @@ def metrics() -> dict[str, Any]:
 @app.get("/api/demo")
 def demo() -> dict[str, Any]:
     return {"region": DEMO_REGION, "questions": DEMO_QUESTIONS}
+
+
+@app.get("/api/scenario/water-balance")
+def scenario_water_balance(
+    year: int = Query(default=2023),
+    seed: str = Query(default="openwater-demo"),
+) -> dict[str, Any]:
+    """A what-if demand-versus-supply balance per marz, for the heatmap.
+
+    Served from its own endpoint, not from /api/layers, because it is NOT
+    data: the industrial component is invented and the municipal one is a
+    national total apportioned by population. Keeping it off the layer list
+    means it can never be mistaken for a measured series.
+    """
+    return water_balance(get_store(), year=year, seed=seed)
 
 
 @app.post("/api/tools/{name}")

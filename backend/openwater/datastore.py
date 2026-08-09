@@ -34,6 +34,7 @@ LAYER_FILES: dict[LayerName, str] = {
     "groundwater": "groundwater.geojson",
     "utilities": "utilities.geojson",
     "districts": "districts.geojson",
+    "settlements": "settlements.geojson",
 }
 
 
