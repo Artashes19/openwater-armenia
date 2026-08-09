@@ -4,7 +4,7 @@ import './styles.css';
 import { ask, fetchDemo, fetchFeature, fetchHealth, fetchObservations, fetchSources } from './api';
 import { createDrawController, type DrawMode } from './draw';
 import { createMap, LAYER_LABELS, LAYER_ORDER, LAYER_COLORS, type MapHandles } from './map';
-import { escapeHtml, renderAnswer, renderFeatureDetails, renderObservationChart } from './panels';
+import { escapeHtml, renderAnswer, renderFeatureDetails, renderHighlightedFeatures, renderObservationChart } from './panels';
 import type { AgentResponse, DemoQuestion, LayerName, MapContext, Source } from './types';
 
 const $ = <T extends HTMLElement>(selector: string): T => {
@@ -227,14 +227,19 @@ async function onAsk(): Promise<void> {
   const button = $('#ask-button') as HTMLButtonElement;
   button.disabled = true;
   panel.innerHTML = '<h2>Answer</h2><p class="muted">Running deterministic tools…</p>';
+  // The old answer's selection is not this answer's selection. Say so while the
+  // new one runs rather than leaving the previous feature sitting there.
+  $('#feature-details').innerHTML = '<span class="muted">Answering…</span>';
 
   try {
     const response = await ask(question, currentContext());
     panel.innerHTML = renderAnswer(response);
     wireEvidenceButtons(panel);
-    await applyMapActions(response);
+    const highlighted = await applyMapActions(response);
+    await syncSelectionPanel(highlighted);
   } catch (error) {
     panel.innerHTML = `<h2>Answer</h2><div class="error">${escapeHtml((error as Error).message)}</div>`;
+    $('#feature-details').innerHTML = '<span class="muted">Click a feature on the map.</span>';
   } finally {
     button.disabled = false;
   }
@@ -249,10 +254,11 @@ function wireEvidenceButtons(panel: HTMLElement): void {
   });
 }
 
-async function applyMapActions(response: AgentResponse): Promise<void> {
+async function applyMapActions(response: AgentResponse): Promise<string[]> {
   // The agent often emits one highlight action per group it found. They are
   // parts of a single result, so they accumulate rather than replace.
   const highlighted = new Set<string>();
+  let openedExplicitly = false;
 
   for (const action of response.map_actions) {
     switch (action.action) {
@@ -272,15 +278,57 @@ async function applyMapActions(response: AgentResponse): Promise<void> {
         break;
       case 'open_feature':
         selectedFeatureIds = [action.feature_id];
+        openedExplicitly = true;
         await showFeatureDetails(action.feature_id);
         break;
       case 'open_chart': {
         const featureId = action.feature_ids[0];
-        if (featureId) await showFeatureDetails(featureId);
+        if (featureId) {
+          openedExplicitly = true;
+          await showFeatureDetails(featureId);
+        }
         break;
       }
     }
   }
+  return openedExplicitly ? [] : [...highlighted];
+}
+
+/** Keep the "Selected feature" panel in step with the answer on screen.
+ *
+ * It used to update only on a map click or the rarer open_feature action, so
+ * after a question that merely highlighted features the panel went on
+ * describing something from an earlier question — stale, and contradicted by
+ * the map beside it.
+ */
+async function syncSelectionPanel(highlighted: string[]): Promise<void> {
+  const panel = $('#feature-details');
+
+  if (!highlighted.length) {
+    // Nothing named. Clearing beats leaving a feature the answer never mentions.
+    panel.innerHTML = '<span class="muted">Click a feature on the map.</span>';
+    return;
+  }
+
+  if (highlighted.length === 1) {
+    await showFeatureDetails(highlighted[0]);
+    return;
+  }
+
+  const resolved = highlighted
+    .map((id) => {
+      const feature = handles.featureById(id);
+      const props = (feature?.properties ?? {}) as { name?: string; kind?: string };
+      return { id, name: props.name ?? id, kind: props.kind ?? 'feature' };
+    })
+    .slice(0, 40);
+
+  panel.innerHTML = renderHighlightedFeatures(resolved, highlighted.length);
+  panel.querySelectorAll<HTMLButtonElement>('[data-feature-id]').forEach((button) => {
+    button.addEventListener('click', () => {
+      void onFeatureClick(button.dataset.featureId as string);
+    });
+  });
 }
 
 // -- demo questions ---------------------------------------------------------

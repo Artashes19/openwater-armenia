@@ -346,3 +346,31 @@ table.props td { padding: 2px 0; word-break: break-word; }
 }
 
 #app.chat-floating.chat-closed #sidebar-right { display: none; }
+
+/* Features named by the last answer, listed so the user picks which to open. */
+.feature-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.feature-list li {
+  padding: 3px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.link-button {
+  background: none;
+  border: none;
+  padding: 0;
+  color: #7fc4ff;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.link-button:hover { color: #b6dfff; }

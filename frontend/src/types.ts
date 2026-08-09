@@ -8,7 +8,8 @@ export type LayerName =
   | 'gauges'
   | 'groundwater'
   | 'utilities'
-  | 'districts';
+  | 'districts'
+  | 'settlements';
 
 export interface Viewport {
   west: number;

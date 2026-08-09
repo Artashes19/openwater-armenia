@@ -4,7 +4,7 @@ import type { LayerName } from './types';
 
 export const LAYER_ORDER: LayerName[] = [
   'admin', 'districts', 'groundwater', 'reaches', 'rivers', 'lakes', 'reservoirs',
-  'utilities', 'stations', 'gauges',
+  'utilities', 'settlements', 'stations', 'gauges',
 ];
 
 export const LAYER_LABELS: Record<LayerName, string> = {
@@ -18,6 +18,7 @@ export const LAYER_LABELS: Record<LayerName, string> = {
   utilities: 'Water infrastructure (Yerevan)',
   stations: 'Observation points (derived)',
   gauges: 'Weather stations (measured)',
+  settlements: 'Towns & villages',
 };
 
 // Tuned for the OpenStreetMap basemap, which is light. The previous palette was
@@ -34,6 +35,7 @@ export const LAYER_COLORS: Record<LayerName, string> = {
   utilities: '#be123c',
   stations: '#c2410c',
   gauges: '#a16207',
+  settlements: '#4b5563',
 };
 
 // The flow network is dense and unnamed, so it starts hidden; the named OSM
@@ -41,7 +43,7 @@ export const LAYER_COLORS: Record<LayerName, string> = {
 // hidden too: they are dense, cover only part of the country, and would bury
 // the national picture if they came up switched on.
 export const DEFAULT_HIDDEN: LayerName[] = [
-  'reaches', 'groundwater', 'utilities', 'districts',
+  'reaches', 'groundwater', 'utilities', 'districts', 'settlements',
 ];
 
 const ARMENIA_BOUNDS: [number, number, number, number] = [43.4, 38.8, 46.7, 41.4];
@@ -215,7 +217,7 @@ export async function createMap(
     'admin-fill', 'districts-fill', 'groundwater-fill', 'groundwater-line',
     'reaches-line', 'rivers-line', 'lakes-fill', 'reservoirs-fill',
     'utilities-fill', 'utilities-line', 'utilities-circle',
-    'stations-circle', 'gauges-circle',
+    'settlements-circle', 'stations-circle', 'gauges-circle',
   ];
 
   map.on('click', (event) => {
@@ -338,6 +340,8 @@ function layerIdsFor(layer: LayerName): string[] {
       return ['utilities-fill', 'utilities-area-line', 'utilities-line', 'utilities-circle'];
     case 'districts':
       return ['districts-fill', 'districts-line'];
+    case 'settlements':
+      return ['settlements-circle'];
   }
 }
 
@@ -577,6 +581,27 @@ function addDataLayers(map: MapLibreMap): void {
       'circle-color': LAYER_COLORS.utilities,
       'circle-stroke-color': '#ffffff',
       'circle-stroke-width': 0.6,
+    },
+  });
+
+  // 1,068 places. Hamlets and villages only appear as you zoom in, so the
+  // national view stays readable while a district view shows every village.
+  map.addLayer({
+    id: 'settlements-circle',
+    type: 'circle',
+    source: 'settlements',
+    layout: { visibility: 'none' },
+    paint: {
+      'circle-radius': [
+        'interpolate', ['linear'], ['zoom'],
+        6, ['match', ['get', 'place'], 'city', 4, 'town', 2.6, 1.1],
+        11, ['match', ['get', 'place'], 'city', 8, 'town', 6, 'village', 4, 3],
+        14, ['match', ['get', 'place'], 'city', 12, 'town', 9, 'village', 6.5, 5],
+      ],
+      'circle-color': LAYER_COLORS.settlements,
+      'circle-opacity': ['interpolate', ['linear'], ['zoom'], 6, 0.5, 10, 0.9],
+      'circle-stroke-color': '#ffffff',
+      'circle-stroke-width': 1,
     },
   });
 
