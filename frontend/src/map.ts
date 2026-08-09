@@ -42,8 +42,13 @@ export const LAYER_COLORS: Record<LayerName, string> = {
 // river layer is the better default view. The city and subsurface layers are
 // hidden too: they are dense, cover only part of the country, and would bury
 // the national picture if they came up switched on.
+// Settlements stay VISIBLE. The agent searches the visible layers by default,
+// so hiding them meant a question about a village found no village and fell
+// back to the marz containing it — the layer existed and was unreachable.
+// 1,068 points cost ~1k vertices and the radius scales down to 1px at national
+// zoom, so they are cheap and unobtrusive.
 export const DEFAULT_HIDDEN: LayerName[] = [
-  'reaches', 'groundwater', 'utilities', 'districts', 'settlements',
+  'reaches', 'groundwater', 'utilities', 'districts',
 ];
 
 const ARMENIA_BOUNDS: [number, number, number, number] = [43.4, 38.8, 46.7, 41.4];

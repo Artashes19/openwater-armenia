@@ -254,7 +254,7 @@ function wireEvidenceButtons(panel: HTMLElement): void {
   });
 }
 
-async function applyMapActions(response: AgentResponse): Promise<string[]> {
+async function applyMapActions(response: AgentResponse): Promise<string[] | null> {
   // The agent often emits one highlight action per group it found. They are
   // parts of a single result, so they accumulate rather than replace.
   const highlighted = new Set<string>();
@@ -291,7 +291,10 @@ async function applyMapActions(response: AgentResponse): Promise<string[]> {
       }
     }
   }
-  return openedExplicitly ? [] : [...highlighted];
+  // null means the panel is already showing what the answer opened. Returning
+  // an empty array here instead would read as "nothing was highlighted" and
+  // overwrite those details with the placeholder.
+  return openedExplicitly ? null : [...highlighted];
 }
 
 /** Keep the "Selected feature" panel in step with the answer on screen.
@@ -301,7 +304,8 @@ async function applyMapActions(response: AgentResponse): Promise<string[]> {
  * describing something from an earlier question — stale, and contradicted by
  * the map beside it.
  */
-async function syncSelectionPanel(highlighted: string[]): Promise<void> {
+async function syncSelectionPanel(highlighted: string[] | null): Promise<void> {
+  if (highlighted === null) return; // open_feature already filled the panel
   const panel = $('#feature-details');
 
   if (!highlighted.length) {
