@@ -44,6 +44,15 @@ const backendLayers = await page.evaluate(async () => {
   const response = await fetch('/api/layers');
   return (await response.json()).layers.map((l) => l.name);
 });
+// The controls are built after the map finishes loading its eager layers, which
+// is slower now that there are twelve of them. Reading the DOM straight after
+// the dataset summary appears caught an empty container and reported every
+// layer as missing — a timing artefact, not a missing control.
+await page.waitForFunction(
+  () => document.querySelectorAll('#layer-controls input[data-layer]').length > 0,
+  null,
+  { timeout: 30_000 },
+);
 const toggles = await page.locator('#layer-controls input[data-layer]').evaluateAll(
   (els) => els.map((el) => el.dataset.layer),
 );
