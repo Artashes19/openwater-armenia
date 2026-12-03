@@ -31,6 +31,10 @@ TRACE_MARKERS = {
     "compare_regions": "between two regions",
     "trace_network": "traced",
     "summarize_permits": "permit rows by",
+    "trace_entity_relations": "typed relations",
+    "analyze_residential_water_pressure": "residential developments",
+    "analyze_water_losses_and_stress": "armstat transit losses",
+    "simulate_new_permit_impact": "pre-screened proposed permit",
 }
 
 VISIBLE_LAYERS = ["rivers", "lakes", "reservoirs", "stations"]

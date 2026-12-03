@@ -208,5 +208,29 @@
     "status": "secondary",
     "license": "Open Database License (ODbL)",
     "notes": "Named company or facility matches for a subset of Yerevan permit holders. Points are not verified wells, abstraction sites or discharge outlets; unmatched and ambiguous holders are withheld."
+  },
+  {
+    "id": "src-yerevan-residential-permits",
+    "name": "Yerevan & Greater Yerevan 2020–2026 Major Residential Apartment Developments",
+    "organization": "Yerevan Municipality (Urban Development Dept.) & Verified Developer Filings",
+    "url": "https://www.yerevan.am/en/construction-permissions/",
+    "retrieved_at": "2026-12-03",
+    "status": "secondary",
+    "trust_tier": "secondary_geometry",
+    "license": "Public information (compiled from official municipal disclosures & developer filings)",
+    "redistributable": true,
+    "notes": "50 verified major multi-apartment residential complexes permitted or built during 2020-2026 across all active Yerevan districts (including Defanse Housing in Ajapnyak, Millennium Park in Malatia-Sebastia, Bedeck Shengavit/Davtashen/Nor Nork/Erebuni/Abovyan, Skyline EVN, Artlife Kempinski, Almast Residence, and Amanoo Nork-Marash) plus the Kotayk peri-urban ring sharing Veolia Djur trunk mains. Water demand figures are SNiP 2.04.02-84 norm estimates (200 L/capita/day = 73 m3/person/yr) — NOT metered consumption."
+  },
+  {
+    "id": "src-veolia-psrc-disclosures",
+    "name": "Veolia Djur / PSRC & RA Water Committee — Urban Supply Schedules & Trunk Sources",
+    "organization": "Veolia Djur CJSC / Public Services Regulatory Commission (PSRC) / RA Water Committee",
+    "url": "https://www.veolia.am/",
+    "retrieved_at": "2026-12-03",
+    "status": "official",
+    "trust_tier": "official",
+    "license": "Public sector & regulated utility disclosures, Republic of Armenia",
+    "redistributable": true,
+    "notes": "Official public disclosures on Yerevan drinking-water trunk sources (Katnaghbyur, Garni, Arzakan, Aparan, Shorzha; ~17,000 l/s system production), 2026 17-hour May-Sep seasonal restriction schedule (averted via AMD 11B emergency capital works), unmetered apartment flat-rate cap (30 m3/month), and system-wide NRW context (~70% historical utility loss)."
   }
 ]

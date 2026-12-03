@@ -355,6 +355,15 @@ def feature_details(store: DataStore, feature_ids: Iterable[str]) -> dict[str, A
         geom = store.geometry(feature_id)
         record = _feature_record(store, feature_id, **(_measure(geom) if geom else {}))
         record["properties"] = feature.properties
+        record["status"] = feature.status
+        record["trust_tier"] = feature.trust_tier
+        record["source_url"] = feature.source_url
+        record["document_ref"] = feature.document_ref
+        record["retrieved_at"] = feature.retrieved_at.isoformat() if feature.retrieved_at else None
+        record["relation_count"] = (
+            len(store.relations_from.get(feature_id, []))
+            + len(store.relations_to.get(feature_id, []))
+        )
         if geom is not None:
             record["centroid"] = [round(geom.centroid.x, 6), round(geom.centroid.y, 6)]
             record["bbox"] = [round(v, 6) for v in geom.bounds]

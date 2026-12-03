@@ -25,7 +25,7 @@ def test_layers_are_listed(client: TestClient):
     assert layers == {
         "admin", "rivers", "lakes", "reservoirs", "stations", "reaches",
         "gauges", "groundwater", "utilities", "districts", "settlements",
-        "permit_locations",
+        "permit_locations", "residential_permits",
     }
 
 
@@ -34,7 +34,7 @@ def test_layers_are_listed(client: TestClient):
     [
         "admin", "rivers", "lakes", "reservoirs", "stations", "reaches",
         "gauges", "groundwater", "utilities", "districts", "settlements",
-        "permit_locations",
+        "permit_locations", "residential_permits",
     ],
 )
 def test_layer_returns_valid_geojson(client: TestClient, layer: str):

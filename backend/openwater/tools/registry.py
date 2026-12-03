@@ -15,7 +15,7 @@ from shapely.geometry import mapping
 
 from ..context import ResolvedRegion
 from ..datastore import LAYER_FILES, DataStore
-from . import network, permits, spatial, timeseries
+from . import governance, network, permits, relations, spatial, timeseries, urban_water
 
 # Derived from the datastore's layer table, never written out by hand. This
 # list was previously duplicated here, and adding a layer silently left the
@@ -377,6 +377,120 @@ def tool_specs(store: DataStore) -> list[dict[str, Any]]:
         {
             "type": "function",
             "function": {
+                "name": "trace_entity_relations",
+                "description": (
+                    "Walk the explicit typed entity_relations graph (flows_into, drains_to, "
+                    "feeds, transfers_to, connected_river, located_in, nearby_supply_infrastructure) "
+                    "from any feature id up to max_depth hops. Use this to show where water from a "
+                    "reservoir or lake is directed, trace inter-basin transfers like the Arpa-Sevan "
+                    "tunnel, or inspect infrastructure and districts connected to a development."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "entity_id": {"type": "string", "description": "Starting feature id."},
+                        "direction": {
+                            "type": "string",
+                            "enum": ["outgoing", "incoming", "both"],
+                            "default": "both",
+                        },
+                        "relation_types": {
+                            "type": "array",
+                            "items": {"type": "string"},
+                            "description": "Optional filter on relation_type values.",
+                        },
+                        "max_depth": {"type": "integer", "default": 3},
+                        "official_only": {"type": "boolean", "default": False},
+                    },
+                    "required": ["entity_id"],
+                },
+            },
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "analyze_residential_water_pressure",
+                "description": (
+                    "Analyze verified 2020-2026 Yerevan multi-apartment residential developments "
+                    "(such as Defanse Housing in Ajapnyak), their SNiP/Armstat norm-based water "
+                    "demand estimates, district totals, share of Yerevan's official drinking water "
+                    "use, and Veolia Djur water-cutoff risk levels. Always label demand as a "
+                    "norm-based engineering estimate, never metered usage."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "district_query": {
+                            "type": "string",
+                            "description": "Optional district or development name filter (EN or HY).",
+                        },
+                        "min_year": {"type": "integer", "default": 2020},
+                        "max_year": {"type": "integer", "default": 2026},
+                        "cutoff_risk": {
+                            "type": "string",
+                            "enum": ["high", "elevated", "moderate", "low"],
+                        },
+                    },
+                    "required": [],
+                },
+            },
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "analyze_water_losses_and_stress",
+                "description": (
+                    "Return official Armstat per-marz water abstraction, consumption, transit losses "
+                    "(mln m3 and %), and Yerevan per-district cutoff-risk, residential construction "
+                    "demand, Cadastre groundwater permits, and sewerage service-gap counts. Use this "
+                    "for water-waste hotspots (>40-65% losses) and regional cutoff-risk questions."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "year": {"type": "integer", "default": 2023},
+                    },
+                    "required": [],
+                },
+            },
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "simulate_new_permit_impact",
+                "description": (
+                    "Pre-screen a proposed new multi-apartment residential construction permit in a "
+                    "Yerevan district: computes SNiP 2.04.02-84 continuous & peak-hour water demand, "
+                    "cumulative post-permit district demand, primary Veolia drinking-water source, "
+                    "and regulatory stress advisory (high/elevated/moderate)."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "district": {
+                            "type": "string",
+                            "description": "Yerevan district name (EN or HY) or feature_id, e.g. 'Shengavit', 'Ajapnyak', 'Nor Nork'.",
+                        },
+                        "apartments": {
+                            "type": "integer",
+                            "description": "Proposed number of apartments (positive integer).",
+                        },
+                        "planned_residents": {
+                            "type": "integer",
+                            "description": "Optional planned resident population (if known directly instead of apartments).",
+                        },
+                        "commercial_factor": {
+                            "type": "number",
+                            "description": "Optional multiplier 1.0-2.0 for ground-floor commercial/pool amenities.",
+                        },
+                    },
+                    "required": ["district"],
+                },
+            },
+        },
+        {
+            "type": "function",
+            "function": {
                 "name": "submit_answer",
                 "description": (
                     "Deliver a final-response draft after gathering evidence. The backend "
@@ -468,6 +582,16 @@ def tool_specs(store: DataStore) -> list[dict[str, Any]]:
                             "description": (
                                 "What is missing, uncertain or cannot be concluded. "
                                 "Required — if you believe there are none, say why."
+                            ),
+                        },
+                        "analysis_and_hypotheses": {
+                            "type": "array",
+                            "items": {"type": "string"},
+                            "description": (
+                                "Optional clearly separated investigative hypotheses, likely "
+                                "water-waste drivers, cutoff-risk explanations, and recommended "
+                                "field/data checks grounded in the retrieved relations and facts. "
+                                "Never present a hypothesis as an official measurement."
                             ),
                         },
                         "map_actions": {
@@ -717,6 +841,40 @@ def dispatch(
             label_b=label_b,
         )
 
+    if name == "trace_entity_relations":
+        return relations.trace_entity_relations(
+            store,
+            entity_id=arguments.get("entity_id", ""),
+            direction=arguments.get("direction", "both"),
+            relation_types=arguments.get("relation_types"),
+            max_depth=int(arguments.get("max_depth", 3)),
+            official_only=bool(arguments.get("official_only", False)),
+        )
+
+    if name == "analyze_residential_water_pressure":
+        return urban_water.analyze_residential_water_pressure(
+            store,
+            district_query=arguments.get("district_query"),
+            min_year=int(arguments.get("min_year", 2020)),
+            max_year=int(arguments.get("max_year", 2026)),
+            cutoff_risk=arguments.get("cutoff_risk"),
+        )
+
+    if name == "analyze_water_losses_and_stress":
+        return urban_water.analyze_water_losses_and_stress(
+            store,
+            year=int(arguments.get("year", 2023)),
+        )
+
+    if name == "simulate_new_permit_impact":
+        return governance.simulate_new_permit_impact(
+            store,
+            district=str(arguments.get("district") or ""),
+            apartments=int(arguments["apartments"]) if arguments.get("apartments") is not None else None,
+            planned_residents=int(arguments["planned_residents"]) if arguments.get("planned_residents") is not None else None,
+            commercial_factor=float(arguments.get("commercial_factor", 1.0)),
+        )
+
     return {"error": f"Unknown tool '{name}'."}
 
 
@@ -759,6 +917,23 @@ TRACE_FORMATTERS: dict[str, Callable[[dict[str, Any], dict[str, Any]], str]] = {
         f"Computed {a.get('left_metric', 'a value')} minus {a.get('right_metric', 'a value')}: "
         + (f"{r.get('difference')} {r.get('unit', '')}".strip()
            if r.get("comparable") else "not comparable")
+    ),
+    "trace_entity_relations": lambda a, r: (
+        f"Traversed {r.get('edge_count', 0)} typed relations ({r.get('direction', 'both')}) "
+        f"connecting {r.get('connected_entity_count', 0)} entities"
+    ),
+    "analyze_residential_water_pressure": lambda a, r: (
+        f"Analyzed {(r.get('summary') or {}).get('development_count', 0)} residential "
+        f"developments ({(r.get('summary') or {}).get('total_water_demand_norm_mcm_year', 0)} mln m3/yr norm est)"
+    ),
+    "analyze_water_losses_and_stress": lambda a, r: (
+        f"Analyzed official {r.get('year', 2023)} Armstat transit losses across "
+        f"{len(r.get('marzes') or [])} marzes and {len(r.get('yerevan_districts') or [])} Yerevan districts"
+    ),
+    "simulate_new_permit_impact": lambda a, r: (
+        f"Pre-screened proposed permit in {(r.get('district') or {}).get('name_en', a.get('district', ''))}: "
+        f"{(r.get('proposed_project') or {}).get('water_demand_norm_m3_year', 0)} m3/yr norm "
+        f"({(r.get('advisory') or {}).get('level', 'reviewed')})"
     ),
 }
 

@@ -1,8 +1,32 @@
 # Data sources — current inventory and verified expansion candidates
 
-Updated 2026-08-08 after merging the source-expansion branch. Part 1 records
-the pre-expansion baseline, Part 2 documents the verified expansion sources,
-and Part 3 records negative results so nobody re-spends the time.
+Updated 2026-12-02 after the PostgreSQL 16 + PostGIS 3.5 production release.
+Part 1 records the pre-expansion baseline, Part 2 documents verified expansion
+sources, and Part 3 records negative results.
+
+## Production Database Snapshot (PostGIS 16-3.5)
+
+Loaded into PostgreSQL 16 + PostGIS 3.5 via `scripts/ingest_postgis.py` (with automatic
+seed fallback when `DATABASE_URL` is unset):
+- **23 registered sources** (including `src-yerevan-residential-permits` and
+  `src-veolia-psrc-disclosures` alongside the 21 baseline & expansion sources)
+- **41 metrics** (including `water_transit_loss_pct` and `building_permits_issued`)
+- **5,265 spatial entities** across **13 layers** (including `residential_permits`:
+  56 verified 2020–2026 Yerevan & Greater Yerevan multi-apartment complexes led by
+  Defanse Housing, Millennium Park, Bedeck Shengavit/Davtashen/Nor Nork/Erebuni/Abovyan,
+  Skyline EVN, Artlife Kempinski, Almast Residence, and Amanoo Nork-Marash)
+- **267,024 time-series observations** (including Armstat 2024–2025 official national
+  water balance; zero simulated values)
+- **79 official Yerevan water-use permit rows** + **56 residential development records**
+- **3,231 typed directed relations** (`flows_into`, `transfers_to`, `feeds`, `irrigates`,
+  `supplies_drinking_water`, `drains_to`, `connected_river`, `located_in`,
+  `nearby_supply_infrastructure`)
+
+> **Strict methodological honesty:** Residential apartment water demand is computed
+> from SNiP 2.04.02-84 / Armstat norms (`200 L/person/day`) and explicitly labeled as
+> an engineering norm estimate — never metered consumption. Yerevan Municipality GIS
+> layers (`src-yerevan-gis`, `src-yerevan-groundwater`) remain `redistributable=false`
+> (view-only, blocked from bulk export with HTTP 403).
 
 ## Integration status
 

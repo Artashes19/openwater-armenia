@@ -1,7 +1,5 @@
-"""The three core concepts: Feature, Observation, Source.
-
-Deliberately small. Spatial relationships are computed on demand rather than
-modelled up front, so there is no relationship table and no ontology here.
+"""Core domain models: Source, Feature, Observation, Metric, Permit,
+ResidentialDevelopment, and EntityRelation.
 """
 from __future__ import annotations
 
@@ -13,6 +11,14 @@ from pydantic import BaseModel, Field
 # Provenance status, applied to sources and records. Record type still matters:
 # an official permit is authoritative as a licence, but is not a measurement.
 SourceStatus = Literal["official", "secondary", "derived", "simulated"]
+
+TrustTier = Literal[
+    "official",
+    "secondary_measured",
+    "secondary_modelled",
+    "secondary_geometry",
+    "derived",
+]
 
 FeatureKind = Literal[
     "admin",
@@ -34,11 +40,11 @@ FeatureKind = Literal[
     "settlement",
     # Named permit-holder/facility candidate; never a verified intake point.
     "permit_location",
+    # Recent (2020-2026) residential apartment construction developments.
+    "residential_permit",
 ]
 
 # Layer names shared with the frontend. One layer per toggleable map layer.
-# "rivers" is OSM display geometry; "reaches" is the HydroRIVERS hydrological
-# network that carries discharge, catchment and upstream/downstream topology.
 LayerName = Literal[
     "admin",
     "rivers",
@@ -52,11 +58,22 @@ LayerName = Literal[
     "districts",
     "settlements",
     "permit_locations",
+    "residential_permits",
 ]
+
+LinkMethod = Literal[
+    "official_explicit",
+    "topological",
+    "spatial_contained",
+    "spatial_proximity",
+    "text_matched",
+]
+
+CutoffRiskLevel = Literal["high", "elevated", "moderate", "low"]
 
 
 class Source(BaseModel):
-    """Where a feature or observation came from."""
+    """Where a feature, observation, permit, or relation came from."""
 
     id: str
     name: str
@@ -64,12 +81,14 @@ class Source(BaseModel):
     url: str
     retrieved_at: date
     status: SourceStatus
+    trust_tier: TrustTier = "secondary_geometry"
     license: str | None = None
+    redistributable: bool = True
     notes: str | None = None
 
 
 class Feature(BaseModel):
-    """A river, lake, reservoir, station or administrative area."""
+    """A river, lake, reservoir, station, administrative area, or development."""
 
     id: str
     kind: FeatureKind
@@ -79,6 +98,12 @@ class Feature(BaseModel):
     geometry: dict[str, Any]  # GeoJSON geometry, WGS84
     properties: dict[str, Any] = Field(default_factory=dict)
     source_id: str
+    status: SourceStatus = "secondary"
+    trust_tier: TrustTier = "secondary_geometry"
+    upstream_id: str | None = None
+    source_url: str | None = None
+    document_ref: str | None = None
+    retrieved_at: date | None = None
 
     def to_geojson(self) -> dict[str, Any]:
         return {
@@ -92,6 +117,12 @@ class Feature(BaseModel):
                 "name": self.name,
                 "name_hy": self.name_hy,
                 "source_id": self.source_id,
+                "status": self.status,
+                "trust_tier": self.trust_tier,
+                "upstream_id": self.upstream_id,
+                "source_url": self.source_url,
+                "document_ref": self.document_ref,
+                "retrieved_at": self.retrieved_at.isoformat() if self.retrieved_at else None,
                 **self.properties,
             },
         }
@@ -108,6 +139,9 @@ class Observation(BaseModel):
     unit: str
     source_id: str
     status: SourceStatus
+    trust_tier: TrustTier = "secondary_modelled"
+    source_url: str | None = None
+    document_ref: str | None = None
 
 
 class Metric(BaseModel):
@@ -115,9 +149,11 @@ class Metric(BaseModel):
 
     key: str
     label: str
+    label_hy: str | None = None
     unit: str
     description: str
     higher_is_better: bool | None = None
+    measurement_method: str | None = None
 
 
 class Permit(BaseModel):
@@ -148,4 +184,55 @@ class Permit(BaseModel):
     location_precision: Literal["text_only", "settlement_centroid", "district_centroid", "exact"]
     source_id: str
     status: SourceStatus
+    source_url: str | None = None
     retrieved_at: date
+
+
+class ResidentialDevelopment(BaseModel):
+    """A major multi-apartment residential complex permitted in 2020-2026.
+
+    Water demand fields are norm-based engineering estimates (SNiP 2.04.02-84 /
+    Armstat per-capita domestic norms), never metered consumption.
+    """
+
+    id: str
+    entity_id: str
+    name_en: str
+    name_hy: str | None = None
+    developer: str | None = None
+    district_id: str | None = None
+    district_name: str
+    address: str
+    permit_year: int
+    permit_authority: str
+    buildings_count: int | None = None
+    apartments_est: int | None = None
+    planned_residents_est: int | None = None
+    area_ha: float | None = None
+    water_demand_norm_m3_year: float | None = None
+    water_demand_norm_l_s: float | None = None
+    demand_basis: str
+    cutoff_risk_level: CutoffRiskLevel
+    cutoff_notes: str | None = None
+    source_id: str
+    source_url: str
+    status: SourceStatus
+    retrieved_at: date
+
+
+class EntityRelation(BaseModel):
+    """Directed, typed, provenance-backed edge between two geographic entities."""
+
+    id: str
+    from_entity_id: str
+    to_entity_id: str
+    relation_type: str
+    link_method: LinkMethod
+    confidence: float = 1.0
+    quantity: float | None = None
+    share_pct: float | None = None
+    unit: str | None = None
+    period: str | None = None
+    notes: str | None = None
+    source_id: str
+    source_url: str | None = None

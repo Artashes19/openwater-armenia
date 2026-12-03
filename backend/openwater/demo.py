@@ -124,4 +124,46 @@ DEMO_QUESTIONS: list[dict[str, Any]] = [
             "must_state_limitations": True,
         },
     },
+    {
+        "id": "q9-residential-cutoffs",
+        "question": (
+            "Map the 2020-2026 Yerevan residential apartment developments like Defanse Housing, "
+            "compare their norm-estimated water demand by district, and highlight districts "
+            "with the highest water-cutoff risk."
+        ),
+        "expects": {
+            "min_tool_calls": 1,
+            "tools": ["analyze_residential_water_pressure"],
+            "must_mention": ["Defanse", "Ajapnyak"],
+            "must_produce_map_action": True,
+            "must_ground_numbers": True,
+            "must_state_limitations": True,
+        },
+    },
+    {
+        "id": "q10-reservoir-relations",
+        "question": (
+            "Show on the map where water from Kechut Reservoir and Lake Sevan is directed, "
+            "including official inter-basin transfers and downstream rivers."
+        ),
+        "expects": {
+            "min_tool_calls": 1,
+            "tools": ["trace_entity_relations"],
+            "must_mention": ["Sevan", "Hrazdan"],
+            "must_produce_map_action": True,
+        },
+    },
+    {
+        "id": "q11-water-losses",
+        "question": (
+            "Which marzes in Armenia have the highest official water transit losses in 2023, "
+            "and how does Yerevan's transit loss compare with its drinking water consumption?"
+        ),
+        "expects": {
+            "min_tool_calls": 1,
+            "tools": ["analyze_water_losses_and_stress"],
+            "must_mention": ["Lori", "Yerevan"],
+            "must_ground_numbers": True,
+        },
+    },
 ]

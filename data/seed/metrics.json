@@ -271,5 +271,23 @@
     "unit": "mln m3",
     "description": "Official share of use going to irrigation, fish breeding and forestry. This is about 87% of Armenia's water use and is very unevenly spread — it dominates any regional comparison, and a regional analysis that omits it will rank the wrong places.",
     "higher_is_better": null
+  },
+  {
+    "key": "water_transit_loss_pct",
+    "label": "Water lost in transit (%)",
+    "label_hy": "Փոխադրման կորուստ (%)",
+    "unit": "%",
+    "description": "Share of abstracted water lost during transit/conveyance, derived directly from Armstat official water_transit_loss_mcm / water_abstraction_mcm * 100.",
+    "higher_is_better": false,
+    "measurement_method": "Official statistical ratio (Armstat)"
+  },
+  {
+    "key": "building_permits_issued",
+    "label": "Municipal building permits issued",
+    "label_hy": "Տրված շինարարության թույլտվություններ",
+    "unit": "permits/yr",
+    "description": "Official annual count of building construction permits issued by Yerevan Municipality (Urban Development and Land Inspection Department).",
+    "higher_is_better": null,
+    "measurement_method": "Official municipal registry count"
   }
 ]

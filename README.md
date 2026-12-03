@@ -1,13 +1,45 @@
-# OpenWater Armenia — hackathon MVP
+# OpenWater Armenia — Production Water Intelligence Platform
 
-An interactive Armenia water map where you draw any region, ask a question in
-plain language, and get an answer computed by deterministic geospatial and
-time-series code — with its sources, its limitations, and the map updated to
-show the result.
+An interactive, PostgreSQL/PostGIS-backed Armenia water intelligence platform and
+bilingual (`EN` / `Հայ`) map where citizens, researchers, and policymakers can
+inspect traceable water resources, expose >50% water transit losses, analyze
+2020–2026 Yerevan multi-apartment construction demand (including Defanse Housing)
+against Veolia Djur cutoff-risk zones, traverse explicit hydro/infrastructure
+relations, and query the database through a deterministically grounded LLM agent.
 
-The map and the agent are one product. The agent never sees a screenshot; it
-receives the map state as structured data (selected geometry, selected features,
-viewport, visible layers, time range) and can change the map after answering.
+### Production Upgrades (PostGIS + Urban Pressure + Relations Graph)
+- **PostgreSQL 16 + PostGIS 3.5** normalized spatial database (`sources`, `metrics`,
+  `entities`, `observations`, `permits`, `residential_developments`, `entity_relations`)
+  with foreign keys, GIST spatial indexes, and MVT vector tile serving
+  (`/api/tiles/{layer}/{z}/{x}/{y}.pbf`).
+- **Strict Tiered Trust Model & View-Only Gating:** Global **"Official sources only"**
+  filter across map, search, observations, relations, export, and LLM chat.
+  Yerevan Municipality GIS layers carry `redistributable=false` (view-only, HTTP 403
+  on bulk export) while open layers support CSV & GeoJSON downloads.
+- **2020–2026 Residential Permits & Cutoff Hotspots:** 56 verified Yerevan & Greater
+  Yerevan multi-apartment developments led by **Defanse Housing (Ajapnyak, 140 ha,
+  108 buildings, ~45,000 planned residents, 3.29 mln m³/yr SNiP norm)**, **Millennium
+  Park (Malatia-Sebastia, ~2,800 apartments)**, **Bedeck Shengavit / Davtashen /
+  Nor Nork / Erebuni / Abovyan**, **Skyline EVN**, **Artlife Kempinski**, **Almast
+  Residence**, and **Amanoo Nork-Marash** (`7.12 mln m³/yr` total SNiP 2.04.02-84
+  norm estimate) mapped alongside official **Armstat 2023 marz & 2024–2025 national**
+  transit losses and Veolia Djur / RA Water Committee cutoff-risk profiles.
+- **Entity Relations Graph (`entity_relations`):** 3,231 typed directed links
+  (`flows_into`, `transfers_to` including Arpa–Sevan tunnel from Kechut Reservoir,
+  `feeds`, `irrigates`, `supplies_drinking_water` mapping Aparan/Garni/Katnaghbyur/Arzakan
+  trunk sources to all 12 Yerevan districts, `drains_to`, `located_in`,
+  `nearby_supply_infrastructure`).
+- **Government Decision-Support Console:** Interactive **National & Marz Water Ledger**
+  (with adjustable target-loss rehabilitation recovery calculator & CSV export),
+  **Pre-Permit Water Impact Checker** (`/api/simulate/permit-impact` + LLM tool
+  `simulate_new_permit_impact`), and 1-click **Regulatory Entity Dossiers**
+  (`/api/features/{id}/dossier`).
+- **Two-Part Grounded LLM Chat:** Supports both OpenAI-compatible endpoints and
+  native Google Gemini `generateContent` with strict verified-claim checking plus a
+  clearly separated **`Analysis & Hypotheses`** block for investigative synthesis.
+- **One-Command Deployment:** `docker-compose.yml` (PostGIS 16-3.5 + FastAPI + built
+  React/TypeScript/MapLibre UI) plus native `scripts/ingest_postgis.py` and
+  `scripts/fetch_production_sources.py`.
 
 ---
 

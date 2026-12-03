@@ -17,6 +17,8 @@ frontend/dist/
 # Local data cache (canonical copies live under $OPENWATER_DATA_ROOT on WEKA)
 data/raw/
 data/work/
+data/pgdata/
+data/outputs/
 
 # SLURM logs
 scripts/slurm/logs/

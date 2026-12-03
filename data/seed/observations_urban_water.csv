@@ -1,0 +1,44 @@
+record_id,feature_id,metric,timestamp,value,unit,source_id,status
+obs:ad92e4e5d0fc1a6465cf,admin:adm1:aragatsotn,water_transit_loss_pct,2021-12-31,20.91,%,src-armstat-water,official
+obs:fd059e16960c2ff88e72,admin:adm1:aragatsotn,water_transit_loss_pct,2022-12-31,25.71,%,src-armstat-water,official
+obs:ee092de05245ebc71d47,admin:adm1:aragatsotn,water_transit_loss_pct,2023-12-31,19.55,%,src-armstat-water,official
+obs:7589aff1d3c3595f5fc1,admin:adm1:ararat,water_transit_loss_pct,2021-12-31,11.71,%,src-armstat-water,official
+obs:fb1bd09249de0ad505af,admin:adm1:ararat,water_transit_loss_pct,2022-12-31,4.77,%,src-armstat-water,official
+obs:36cd6601d80a32c9e1fe,admin:adm1:ararat,water_transit_loss_pct,2023-12-31,11.79,%,src-armstat-water,official
+obs:37f9430ab07f89014464,admin:adm1:armavir,water_transit_loss_pct,2021-12-31,9.03,%,src-armstat-water,official
+obs:368e724b8b4625311253,admin:adm1:armavir,water_transit_loss_pct,2022-12-31,8.85,%,src-armstat-water,official
+obs:9d97640cf4fe87baea60,admin:adm1:armavir,water_transit_loss_pct,2023-12-31,8.07,%,src-armstat-water,official
+obs:7411fc6d060f1f114b2d,admin:adm1:gegharkunik,water_transit_loss_pct,2021-12-31,42.17,%,src-armstat-water,official
+obs:99918a0dc6f0f456a7c2,admin:adm1:gegharkunik,water_transit_loss_pct,2022-12-31,28.12,%,src-armstat-water,official
+obs:28ed41cbdeb572875bbd,admin:adm1:gegharkunik,water_transit_loss_pct,2023-12-31,28.08,%,src-armstat-water,official
+obs:8fb63495d1a689a020df,admin:adm1:kotayk,water_transit_loss_pct,2021-12-31,28.55,%,src-armstat-water,official
+obs:0a8adace454c31d43e15,admin:adm1:kotayk,water_transit_loss_pct,2022-12-31,41.77,%,src-armstat-water,official
+obs:028f03640694c4cef615,admin:adm1:kotayk,water_transit_loss_pct,2023-12-31,37.17,%,src-armstat-water,official
+obs:5fd4cc2e1a2b60cd24ea,admin:adm1:lori,water_transit_loss_pct,2021-12-31,75.05,%,src-armstat-water,official
+obs:059ce75e9d1390156a57,admin:adm1:lori,water_transit_loss_pct,2022-12-31,65.69,%,src-armstat-water,official
+obs:4136bb21e9a7b72b2664,admin:adm1:lori,water_transit_loss_pct,2023-12-31,65.05,%,src-armstat-water,official
+obs:a82f373ec32134337ea4,admin:adm1:shirak,water_transit_loss_pct,2021-12-31,43.01,%,src-armstat-water,official
+obs:9132d6d6ae4b060281d9,admin:adm1:shirak,water_transit_loss_pct,2022-12-31,31.91,%,src-armstat-water,official
+obs:11c0f76ab8934cb26db5,admin:adm1:shirak,water_transit_loss_pct,2023-12-31,43.10,%,src-armstat-water,official
+obs:1172c6fd7b11516adf07,admin:adm1:syunik,water_transit_loss_pct,2021-12-31,30.85,%,src-armstat-water,official
+obs:a32c56fda10ce722f2c5,admin:adm1:syunik,water_transit_loss_pct,2022-12-31,26.82,%,src-armstat-water,official
+obs:01243d47dad25e37c6b2,admin:adm1:syunik,water_transit_loss_pct,2023-12-31,27.82,%,src-armstat-water,official
+obs:01abb7122d034c8c8d9f,admin:adm1:tavush,water_transit_loss_pct,2021-12-31,50.23,%,src-armstat-water,official
+obs:a50e11975a948b8a28db,admin:adm1:tavush,water_transit_loss_pct,2022-12-31,37.46,%,src-armstat-water,official
+obs:09fb2f85aaaa8aaab2f5,admin:adm1:tavush,water_transit_loss_pct,2023-12-31,31.70,%,src-armstat-water,official
+obs:258afb7cd85b9feb7077,admin:adm1:vayots-dzor,water_transit_loss_pct,2021-12-31,43.09,%,src-armstat-water,official
+obs:35dc6454679281428713,admin:adm1:vayots-dzor,water_transit_loss_pct,2022-12-31,42.86,%,src-armstat-water,official
+obs:144495f8581974f9ea57,admin:adm1:vayots-dzor,water_transit_loss_pct,2023-12-31,20.86,%,src-armstat-water,official
+obs:33d42e5e782cb106e172,admin:adm1:yerevan,water_transit_loss_pct,2021-12-31,46.15,%,src-armstat-water,official
+obs:2161081db39f46328bf8,admin:adm1:yerevan,water_transit_loss_pct,2022-12-31,38.71,%,src-armstat-water,official
+obs:1f5ff5da4e038dae41e7,admin:adm1:yerevan,water_transit_loss_pct,2023-12-31,43.46,%,src-armstat-water,official
+obs:457321e4afe239ffaef6,admin:adm0:the-republic-of-armenia,water_abstraction_mcm,2024-12-31,3314.00,mln m3,src-armstat-water,official
+obs:12f52bbac458bdb0607f,admin:adm0:the-republic-of-armenia,water_consumption_mcm,2024-12-31,2582.10,mln m3,src-armstat-water,official
+obs:8185793e32d00acafcea,admin:adm0:the-republic-of-armenia,water_transit_loss_mcm,2024-12-31,731.90,mln m3,src-armstat-water,official
+obs:6001f28db8c2b571d6ab,admin:adm0:the-republic-of-armenia,water_transit_loss_pct,2024-12-31,22.09,%,src-armstat-water,official
+obs:6611acae3a1fe68346b2,admin:adm0:the-republic-of-armenia,water_abstraction_mcm,2025-12-31,3743.30,mln m3,src-armstat-water,official
+obs:2ed591e63b4674979220,admin:adm0:the-republic-of-armenia,water_consumption_mcm,2025-12-31,3025.60,mln m3,src-armstat-water,official
+obs:bda64c10cb4cf3ed293e,admin:adm0:the-republic-of-armenia,water_transit_loss_mcm,2025-12-31,717.70,mln m3,src-armstat-water,official
+obs:3aafbe583da52ba15124,admin:adm0:the-republic-of-armenia,water_transit_loss_pct,2025-12-31,19.17,%,src-armstat-water,official
+obs:156770e2b32572316526,admin:adm1:yerevan,building_permits_issued,2022-12-31,4014,permits/yr,src-yerevan-residential-permits,secondary
+obs:90fd663fadbfd3712213,admin:adm1:yerevan,building_permits_issued,2023-12-31,4448,permits/yr,src-yerevan-residential-permits,secondary

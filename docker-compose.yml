@@ -1,0 +1,46 @@
+services:
+  db:
+    image: postgis/postgis:16-3.5
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: openwater
+      POSTGRES_USER: openwater
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-openwater_dev_change_me}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./backend/openwater/db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U openwater -d openwater"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  ingest:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://openwater:${POSTGRES_PASSWORD:-openwater_dev_change_me}@db:5432/openwater
+    command: ["python", "scripts/ingest_postgis.py"]
+    restart: "no"
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      ingest:
+        condition: service_completed_successfully
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql://openwater:${POSTGRES_PASSWORD:-openwater_dev_change_me}@db:5432/openwater
+    ports:
+      - "8000:8000"
+
+volumes:
+  pgdata:

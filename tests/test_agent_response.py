@@ -344,3 +344,50 @@ def test_numeric_model_usage_accumulates_across_rounds():
         "cost": 0.25,
         "cost_details.upstream_inference_cost": 0.2,
     }
+
+
+def test_gemini_native_detection_and_translation(store: DataStore):
+    from openwater.agent import (
+        _gemini_parts_to_message,
+        _is_gemini_native,
+        _messages_to_gemini,
+        _specs_to_gemini_declarations,
+    )
+    from openwater.tools.registry import tool_specs
+
+    assert _is_gemini_native("https://aiplatform.googleapis.com/v1/publishers/google/models")
+    assert _is_gemini_native("https://generativelanguage.googleapis.com/v1beta/models")
+    assert not _is_gemini_native("https://generativelanguage.googleapis.com/v1beta/openai")
+    assert not _is_gemini_native("https://openrouter.ai/api/v1")
+
+    decls = _specs_to_gemini_declarations(tool_specs(store))
+    assert any(d["name"] == "submit_answer" for d in decls)
+    # Empty-parameter tools omit `parameters`; `default` keys are stripped.
+    list_decl = next(d for d in decls if d["name"] == "list_available_data")
+    assert "parameters" not in list_decl
+    assert '"default"' not in json.dumps(decls)
+
+    raw_parts = [
+        {"thought": True, "text": "internal thought"},
+        {"functionCall": {"name": "list_available_data", "args": {}}, "thoughtSignature": "sig123"},
+    ]
+    assistant_msg = _gemini_parts_to_message(raw_parts)
+    assert assistant_msg["content"] is None
+    assert len(assistant_msg["tool_calls"]) == 1
+    assert assistant_msg["tool_calls"][0]["function"]["name"] == "list_available_data"
+
+    call_id = assistant_msg["tool_calls"][0]["id"]
+    sys_text, contents = _messages_to_gemini([
+        {"role": "system", "content": "Be grounded."},
+        {"role": "user", "content": "What data exists?"},
+        assistant_msg,
+        {"role": "tool", "tool_call_id": call_id, "content": '{"layers": 12}'},
+    ])
+    assert sys_text == "Be grounded."
+    assert [c["role"] for c in contents] == ["user", "model", "user"]
+    # Thought signature is preserved verbatim on the replayed model turn.
+    assert contents[1]["parts"] == raw_parts
+    assert contents[2]["parts"][0]["functionResponse"] == {
+        "name": "list_available_data",
+        "response": {"layers": 12},
+    }

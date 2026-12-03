@@ -35,6 +35,8 @@ OFFICIAL_PUBLISHERS = (
     "Yerevan Municipality",
     "Food and Agriculture Organization",
     "Statistical Committee of the Republic of Armenia",
+    "Public Services Regulatory Commission",
+    "RA Water Committee",
 )
 
 

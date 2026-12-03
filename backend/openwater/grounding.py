@@ -514,6 +514,126 @@ def extract_claimable_facts(
                 add(metric, statistic, group.get(key), unit, entity_id=entity,
                     date=active_on, record_ids=records)
 
+    elif tool == "trace_entity_relations":
+        entity = (result.get("entity") or {}).get("id")
+        add("relation_edge_count", "count", result.get("edge_count"), "count", entity_id=entity)
+        add("connected_entity_count", "count", result.get("connected_entity_count"), "count", entity_id=entity)
+        for edge in result.get("edges") or []:
+            if isinstance(edge, dict) and edge.get("quantity") is not None:
+                add(
+                    str(edge.get("relation_type") or "relation"),
+                    "edge_quantity",
+                    edge.get("quantity"),
+                    str(edge.get("unit") or ""),
+                    entity_id=edge.get("from_entity_id"),
+                    source_ids=[edge.get("source_id")],
+                )
+
+    elif tool == "analyze_residential_water_pressure":
+        summary = result.get("summary") or {}
+        for metric, stat, key, unit in (
+            ("residential_development_count", "count", "development_count", "count"),
+            ("residential_apartments_est", "total", "total_apartments_est", "apartments"),
+            ("residential_residents_est", "total", "total_planned_residents_est", "residents"),
+            ("water_demand_norm_m3_year", "norm_total", "total_water_demand_norm_m3_year", "m3/year"),
+            ("water_demand_norm_mcm_year", "norm_total", "total_water_demand_norm_mcm_year", "mln m3/year"),
+            ("water_demand_norm_l_s", "norm_total", "total_water_demand_norm_l_s", "l/s"),
+            ("water_use_drinking_mcm", "official_baseline", "yerevan_2023_official_drinking_mcm", "mln m3"),
+            ("share_of_yerevan_drinking_pct", "norm_share", "share_of_yerevan_2023_drinking_pct", "%"),
+            ("high_cutoff_risk_developments", "count", "high_cutoff_risk_developments", "count"),
+        ):
+            add(metric, stat, summary.get(key), unit)
+        for dist in result.get("by_district") or []:
+            if not isinstance(dist, dict):
+                continue
+            did = dist.get("district_id")
+            for metric, key, unit in (
+                ("residential_development_count", "development_count", "count"),
+                ("residential_apartments_est", "total_apartments_est", "apartments"),
+                ("residential_residents_est", "total_planned_residents_est", "residents"),
+                ("water_demand_norm_m3_year", "total_water_demand_norm_m3_year", "m3/year"),
+                ("water_demand_norm_mcm_year", "total_water_demand_norm_mcm_year", "mln m3/year"),
+                ("water_demand_norm_l_s", "total_water_demand_norm_l_s", "l/s"),
+                ("share_of_yerevan_drinking_pct", "share_of_yerevan_2023_drinking_pct", "%"),
+            ):
+                add(metric, "district_total", dist.get(key), unit, entity_id=did)
+        for dev in result.get("developments") or []:
+            if not isinstance(dev, dict):
+                continue
+            eid = dev.get("entity_id")
+            srcs = [dev.get("source_id")]
+            for metric, stat, key, unit in (
+                ("permit_year", "year", "permit_year", "year"),
+                ("buildings_count", "count", "buildings_count", "buildings"),
+                ("apartments_est", "estimate", "apartments_est", "apartments"),
+                ("planned_residents_est", "estimate", "planned_residents_est", "residents"),
+                ("area_ha", "area", "area_ha", "ha"),
+                ("water_demand_norm_m3_year", "norm_estimate", "water_demand_norm_m3_year", "m3/year"),
+                ("water_demand_norm_l_s", "norm_estimate", "water_demand_norm_l_s", "l/s"),
+            ):
+                add(metric, stat, dev.get(key), unit, entity_id=eid, source_ids=srcs)
+
+    elif tool == "analyze_water_losses_and_stress":
+        year_date = f"{result.get('year', 2023)}-12-31"
+        ns = result.get("national_summary") or {}
+        for metric, key, unit in (
+            ("water_abstraction_mcm", "total_marz_abstraction_mcm", "mln m3"),
+            ("water_transit_loss_mcm", "total_marz_transit_loss_mcm", "mln m3"),
+            ("water_transit_loss_pct", "marz_reported_transit_loss_pct", "%"),
+            ("veolia_nrw_pct", "veolia_system_nrw_context_pct", "%"),
+        ):
+            add(metric, "national_summary", ns.get(key), unit, date=year_date)
+        for m in result.get("marzes") or []:
+            if not isinstance(m, dict):
+                continue
+            fid = m.get("feature_id")
+            for metric, unit in (
+                ("water_abstraction_mcm", "mln m3"),
+                ("water_consumption_mcm", "mln m3"),
+                ("water_transit_loss_mcm", "mln m3"),
+                ("water_transit_loss_pct", "%"),
+                ("water_use_drinking_mcm", "mln m3"),
+                ("water_use_agriculture_mcm", "mln m3"),
+                ("wastewater_discharge_mcm", "mln m3"),
+            ):
+                add(metric, "official_marz_value", m.get(metric), unit,
+                    entity_id=fid, date=year_date, source_ids=["src-armstat-water"])
+        for d in result.get("yerevan_districts") or []:
+            if not isinstance(d, dict):
+                continue
+            did = d.get("feature_id")
+            for metric, key, unit in (
+                ("residential_development_count", "residential_developments_count", "count"),
+                ("residential_demand_norm_m3_year", "residential_demand_norm_m3_year", "m3/year"),
+                ("residential_demand_norm_mcm_year", "residential_demand_norm_mcm_year", "mln m3/year"),
+                ("cadastre_permit_rows", "cadastre_permit_rows", "count"),
+                ("cadastre_permitted_abstraction_m3_year", "cadastre_permitted_abstraction_m3_year", "m3/year"),
+                ("sewerage_service_gap_polygons", "sewerage_service_gap_polygons", "count"),
+            ):
+                add(metric, "district_profile", d.get(key), unit, entity_id=did)
+
+    elif tool == "simulate_new_permit_impact":
+        did = (result.get("district") or {}).get("feature_id")
+        prop = result.get("proposed_project") or {}
+        for metric, key, unit in (
+            ("proposed_apartments", "apartments", "apartments"),
+            ("proposed_residents", "planned_residents", "residents"),
+            ("water_demand_norm_m3_year", "water_demand_norm_m3_year", "m3/year"),
+            ("water_demand_norm_mcm_year", "water_demand_norm_mcm_year", "mln m3/year"),
+            ("water_demand_norm_l_s", "water_demand_norm_l_s", "l/s"),
+            ("peak_hour_demand_l_s", "peak_hour_demand_l_s", "l/s"),
+            ("share_of_yerevan_drinking_pct", "share_of_yerevan_2023_drinking_pct", "%"),
+        ):
+            add(metric, "proposed_permit_norm", prop.get(key), unit, entity_id=did)
+        cum = result.get("district_cumulative") or {}
+        for metric, key, unit in (
+            ("existing_developments", "existing_2020_2026_developments", "count"),
+            ("existing_demand_norm_mcm_year", "existing_demand_norm_mcm_year", "mln m3/year"),
+            ("post_permit_demand_norm_mcm_year", "post_permit_demand_norm_mcm_year", "mln m3/year"),
+            ("post_permit_share_of_yerevan_drinking_pct", "post_permit_share_of_yerevan_drinking_pct", "%"),
+        ):
+            add(metric, "post_permit_cumulative", cum.get(key), unit, entity_id=did)
+
     elif tool == "list_available_data":
         add("observation_count", "count", result.get("observation_count"), "count")
         add("features_with_observations", "count", result.get("features_with_observations"), "count")

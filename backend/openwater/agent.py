@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
+import uuid
 from time import perf_counter
 from typing import Any
 
@@ -192,6 +193,16 @@ part of the question can be answered. The backend may reject a draft whose \
 numbers are not grounded; follow its error, correct the draft or gather a \
 missing fact with a deterministic tool, and submit again. Do not describe your reasoning process — \
 the interface already shows the user a short trace of the operations you ran.
+
+TWO-PART INVESTIGATIVE OUTPUT & BILINGUAL SUPPORT
+- Keep 'answer' + 'claims' strictly limited to verified deterministic facts and numbers from tools.
+- You may ALSO populate 'analysis_and_hypotheses' with clearly separated investigative \
+hypotheses, water-waste drivers, cutoff-risk explanations, and recommended field/data checks \
+grounded in the retrieved relations and facts (for example using trace_entity_relations, \
+analyze_residential_water_pressure, and analyze_water_losses_and_stress). Never present a \
+hypothesis as an official measurement.
+- Always respond in the language of the user's question (Armenian or English) while preserving \
+official Armenian legal/location names where relevant.
 """
 
 
@@ -208,6 +219,7 @@ class AgentResponse(BaseModel):
     data_gaps: list[DataGap] = Field(default_factory=list)
     evidence: list[Evidence] = Field(default_factory=list)
     limitations: list[str] = Field(default_factory=list)
+    analysis_and_hypotheses: list[str] = Field(default_factory=list)
     operations: list[str] = Field(default_factory=list)
     operation_records: list[OperationRecord] = Field(default_factory=list)
     grounding: GroundingSummary = Field(default_factory=GroundingSummary)
@@ -467,10 +479,24 @@ class DeepSeekAgent:
         messages: list[dict[str, Any]],
         specs: list[dict[str, Any]],
     ) -> tuple[dict[str, Any], dict[str, Any]]:
+        if _is_gemini_native(self.settings.deepseek_base_url):
+            return await self._chat_gemini(client, messages, specs)
+        return await self._chat_openai(client, messages, specs)
+
+    async def _chat_openai(
+        self,
+        client: httpx.AsyncClient,
+        messages: list[dict[str, Any]],
+        specs: list[dict[str, Any]],
+    ) -> tuple[dict[str, Any], dict[str, Any]]:
         settings = self.settings
+        clean_messages = [
+            {k: v for k, v in msg.items() if not k.startswith("_")}
+            for msg in messages
+        ]
         body: dict[str, Any] = {
             "model": settings.deepseek_model,
-            "messages": messages,
+            "messages": clean_messages,
             "tools": specs,
             "tool_choice": "auto",
             "temperature": 0.1,
@@ -498,6 +524,56 @@ class DeepSeekAgent:
             raise AgentError(f"Unexpected response from model endpoint: {payload}")
         usage = payload.get("usage") if isinstance(payload.get("usage"), dict) else {}
         return payload["choices"][0]["message"], usage
+
+    async def _chat_gemini(
+        self,
+        client: httpx.AsyncClient,
+        messages: list[dict[str, Any]],
+        specs: list[dict[str, Any]],
+    ) -> tuple[dict[str, Any], dict[str, Any]]:
+        """Call Vertex AI Express Mode or Gemini Developer native generateContent."""
+        settings = self.settings
+        system_instruction, contents = _messages_to_gemini(messages)
+        body: dict[str, Any] = {
+            "contents": contents,
+            "generationConfig": {"temperature": 0.1},
+        }
+        if system_instruction:
+            body["systemInstruction"] = {"parts": [{"text": system_instruction}]}
+        declarations = _specs_to_gemini_declarations(specs)
+        if declarations:
+            body["tools"] = [{"functionDeclarations": declarations}]
+            body["toolConfig"] = {"functionCallingConfig": {"mode": "AUTO"}}
+
+        url = f"{settings.deepseek_base_url}/{settings.deepseek_model}:generateContent"
+        response: httpx.Response | None = None
+        for attempt in range(4):
+            response = await client.post(
+                url,
+                headers={
+                    "x-goog-api-key": settings.deepseek_api_key,
+                    "Content-Type": "application/json",
+                },
+                json=body,
+            )
+            if response.status_code not in {429, 502, 503, 504} or attempt == 3:
+                break
+            import asyncio
+            await asyncio.sleep(1.5 * (2 ** attempt))
+        assert response is not None
+        if response.status_code >= 400:
+            raise AgentError(_explain_http_error(response, settings))
+
+        payload = response.json()
+        candidates = payload.get("candidates")
+        if not isinstance(candidates, list) or not candidates:
+            raise AgentError(f"Unexpected response from Gemini endpoint: {payload}")
+
+        parts = (candidates[0].get("content") or {}).get("parts") or []
+        message = _gemini_parts_to_message(parts)
+        raw_usage = payload.get("usageMetadata")
+        usage = _gemini_usage(raw_usage) if isinstance(raw_usage, dict) else {}
+        return message, usage
 
     def _build_response(
         self,
@@ -585,6 +661,11 @@ class DeepSeekAgent:
         limitations = [str(x) for x in (answer_payload.get("limitations") or []) if str(x).strip()]
         if not limitations:
             limitations = ["The agent did not state any limitations for this answer."]
+        hypotheses = [
+            str(x).strip()
+            for x in (answer_payload.get("analysis_and_hypotheses") or [])
+            if str(x).strip()
+        ]
 
         sources = [
             self.store.source(sid).model_dump(mode="json")
@@ -604,6 +685,7 @@ class DeepSeekAgent:
             data_gaps=data_gaps,
             evidence=evidence,
             limitations=limitations,
+            analysis_and_hypotheses=hypotheses,
             operations=operations,
             operation_records=operation_records,
             grounding=grounding,
@@ -700,3 +782,187 @@ def _explain_http_error(response: httpx.Response, settings: Settings) -> str:
     if response.status_code == 429:
         return "The model endpoint is rate limiting requests (429). Try again shortly."
     return f"Model endpoint returned HTTP {response.status_code}: {message or response.text[:300]}"
+
+
+def _is_gemini_native(base_url: str) -> bool:
+    """True when base_url targets Google's native generateContent API."""
+    url = base_url.rstrip("/").lower()
+    if "/openapi" in url or url.endswith("/openai"):
+        return False
+    return "aiplatform.googleapis.com" in url or (
+        "generativelanguage.googleapis.com" in url and url.endswith("/models")
+    )
+
+
+def _clean_gemini_schema(schema: Any) -> Any:
+    """Convert OpenAI-style JSON Schema into Vertex/Gemini OpenAPI 3.0 Schema."""
+    if not isinstance(schema, dict):
+        return schema
+    cleaned: dict[str, Any] = {}
+    for key, value in schema.items():
+        if key in {"default", "additionalProperties"}:
+            continue
+        if key == "type" and isinstance(value, list):
+            non_null = [t for t in value if t != "null"]
+            cleaned["type"] = non_null[0] if non_null else "string"
+            if "null" in value:
+                cleaned["nullable"] = True
+            continue
+        if key == "properties" and isinstance(value, dict):
+            cleaned["properties"] = {
+                prop: _clean_gemini_schema(sub) for prop, sub in value.items()
+            }
+            continue
+        if key == "items":
+            cleaned["items"] = _clean_gemini_schema(value)
+            continue
+        cleaned[key] = value
+    return cleaned
+
+
+def _specs_to_gemini_declarations(specs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    declarations: list[dict[str, Any]] = []
+    for spec in specs:
+        fn = spec.get("function") or {}
+        name = fn.get("name")
+        if not name:
+            continue
+        decl: dict[str, Any] = {
+            "name": name,
+            "description": fn.get("description") or "",
+        }
+        params = _clean_gemini_schema(fn.get("parameters") or {})
+        if isinstance(params, dict) and params.get("properties"):
+            decl["parameters"] = params
+        declarations.append(decl)
+    return declarations
+
+
+def _messages_to_gemini(
+    messages: list[dict[str, Any]],
+) -> tuple[str, list[dict[str, Any]]]:
+    """Translate internal OpenAI-style conversation messages into Gemini contents."""
+    system_parts: list[str] = []
+    contents: list[dict[str, Any]] = []
+    call_id_to_name: dict[str, str] = {}
+    pending_tool_parts: list[dict[str, Any]] = []
+
+    def flush_tools() -> None:
+        nonlocal pending_tool_parts
+        if pending_tool_parts:
+            contents.append({"role": "user", "parts": pending_tool_parts})
+            pending_tool_parts = []
+
+    for msg in messages:
+        role = msg.get("role")
+        if role == "system":
+            text = str(msg.get("content") or "").strip()
+            if text:
+                system_parts.append(text)
+            continue
+
+        if role == "tool":
+            call_id = str(msg.get("tool_call_id") or "")
+            fn_name = call_id_to_name.get(call_id, "unknown_tool")
+            raw_content = msg.get("content")
+            if isinstance(raw_content, dict):
+                response_obj = raw_content
+            else:
+                try:
+                    parsed = json.loads(str(raw_content or "{}"))
+                    response_obj = parsed if isinstance(parsed, dict) else {"result": parsed}
+                except json.JSONDecodeError:
+                    response_obj = {"result": str(raw_content or "")}
+            pending_tool_parts.append(
+                {"functionResponse": {"name": fn_name, "response": response_obj}}
+            )
+            continue
+
+        flush_tools()
+
+        if role == "user":
+            text = str(msg.get("content") or "")
+            if contents and contents[-1]["role"] == "user":
+                contents[-1]["parts"].append({"text": text})
+            else:
+                contents.append({"role": "user", "parts": [{"text": text}]})
+            continue
+
+        if role == "assistant":
+            for call in msg.get("tool_calls") or []:
+                cid = str(call.get("id") or "")
+                cname = str((call.get("function") or {}).get("name") or "")
+                if cid and cname:
+                    call_id_to_name[cid] = cname
+
+            raw_parts = msg.get("_gemini_parts")
+            if isinstance(raw_parts, list) and raw_parts:
+                contents.append({"role": "model", "parts": raw_parts})
+                continue
+
+            parts: list[dict[str, Any]] = []
+            text = str(msg.get("content") or "").strip()
+            if text:
+                parts.append({"text": text})
+            for call in msg.get("tool_calls") or []:
+                fn = call.get("function") or {}
+                parts.append(
+                    {
+                        "functionCall": {
+                            "name": fn.get("name", ""),
+                            "args": _parse_arguments(fn.get("arguments")),
+                        }
+                    }
+                )
+            if parts:
+                contents.append({"role": "model", "parts": parts})
+
+    flush_tools()
+    return "\n\n".join(system_parts), contents
+
+
+def _gemini_parts_to_message(parts: list[dict[str, Any]]) -> dict[str, Any]:
+    text_chunks: list[str] = []
+    tool_calls: list[dict[str, Any]] = []
+    for part in parts:
+        if not isinstance(part, dict):
+            continue
+        if part.get("thought") is True:
+            continue
+        if "text" in part and isinstance(part["text"], str):
+            text_chunks.append(part["text"])
+        fc = part.get("functionCall")
+        if isinstance(fc, dict) and fc.get("name"):
+            tool_calls.append(
+                {
+                    "id": f"call_{uuid.uuid4().hex[:12]}",
+                    "type": "function",
+                    "function": {
+                        "name": str(fc["name"]),
+                        "arguments": json.dumps(fc.get("args") or {}, ensure_ascii=False),
+                    },
+                }
+            )
+    message: dict[str, Any] = {
+        "role": "assistant",
+        "content": "\n".join(text_chunks).strip() or None,
+        "_gemini_parts": parts,
+    }
+    if tool_calls:
+        message["tool_calls"] = tool_calls
+    return message
+
+
+def _gemini_usage(meta: dict[str, Any]) -> dict[str, int]:
+    usage: dict[str, int] = {}
+    mapping = {
+        "promptTokenCount": "prompt_tokens",
+        "candidatesTokenCount": "completion_tokens",
+        "totalTokenCount": "total_tokens",
+        "thoughtsTokenCount": "reasoning_tokens",
+    }
+    for src, dst in mapping.items():
+        value = meta.get(src)
+        if isinstance(value, int) and not isinstance(value, bool):
+            usage[dst] = value
+    return usage

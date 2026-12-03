@@ -3,33 +3,41 @@ import { fetchLayer } from './api';
 import type { LayerName } from './types';
 
 export const LAYER_ORDER: LayerName[] = [
-  'admin', 'districts', 'groundwater', 'reaches', 'rivers', 'lakes', 'reservoirs',
-  'utilities', 'settlements', 'stations', 'gauges', 'permit_locations',
+  'admin',
+  'districts',
+  'residential_permits',
+  'groundwater',
+  'reaches',
+  'rivers',
+  'lakes',
+  'reservoirs',
+  'utilities',
+  'settlements',
+  'stations',
+  'gauges',
+  'permit_locations',
 ];
 
 export const LAYER_LABELS: Record<LayerName, string> = {
   admin: 'Administrative areas',
   districts: 'Yerevan districts',
+  residential_permits: 'Residential developments (2020–2026)',
   groundwater: 'Groundwater & aquifers',
   reaches: 'Flow network (by discharge)',
   rivers: 'Rivers',
   lakes: 'Lakes & ponds',
   reservoirs: 'Reservoirs',
   utilities: 'Water infrastructure (Yerevan)',
-  // Not gauges: derived positions carrying ERA5 model estimates. The label has
-  // to say so, because "observation point" implies an instrument.
   stations: 'Climate reference points',
   gauges: 'Weather stations (measured)',
   settlements: 'Towns & villages',
   permit_locations: 'Permit holder candidates (not intakes)',
 };
 
-// Tuned for the OpenStreetMap basemap, which is light. The previous palette was
-// built for a flat dark background: pale cyan reaches and pale yellow gauges
-// simply vanished once real terrain was underneath.
 export const LAYER_COLORS: Record<LayerName, string> = {
   admin: '#37485f',
   districts: '#7c3aed',
+  residential_permits: '#dc2626',
   groundwater: '#9a7b4f',
   reaches: '#0369a1',
   rivers: '#1d4ed8',
@@ -39,73 +47,43 @@ export const LAYER_COLORS: Record<LayerName, string> = {
   stations: '#c2410c',
   gauges: '#a16207',
   settlements: '#4b5563',
-  permit_locations: '#dc2626',
+  permit_locations: '#e11d48',
 };
 
-// The flow network is dense and unnamed, so it starts hidden; the named OSM
-// river layer is the better default view. The city and subsurface layers are
-// hidden too: they are dense, cover only part of the country, and would bury
-// the national picture if they came up switched on.
-// Settlements stay VISIBLE. The agent searches the visible layers by default,
-// so hiding them meant a question about a village found no village and fell
-// back to the marz containing it — the layer existed and was unreachable.
-// 1,068 points cost ~1k vertices and the radius scales down to 1px at national
-// zoom, so they are cheap and unobtrusive.
 export const DEFAULT_HIDDEN: LayerName[] = [
-  'reaches', 'groundwater', 'utilities', 'districts', 'permit_locations',
+  'reaches',
+  'groundwater',
+  'utilities',
+  'districts',
+  'permit_locations',
 ];
 
-const ARMENIA_BOUNDS: [number, number, number, number] = [43.4, 38.8, 46.7, 41.4];
+export const ARMENIA_BOUNDS: [number, number, number, number] = [43.4, 38.8, 46.7, 41.4];
+export const YEREVAN_BOUNDS: [number, number, number, number] = [44.36, 40.08, 44.62, 40.25];
 
-// No `glyphs` key anywhere in the style: MapLibre validates it as a string when
-// present, and an explicit `undefined` fails that check and aborts the whole
-// style load. Nothing here renders text labels, so it is genuinely not needed —
-// the flow arrows are an icon image for exactly this reason.
-//
-// OpenStreetMap raster is the base. It is an external dependency and the map
-// will not draw terrain without a network, but a flat black country was worse:
-// nothing on it could be located against a real place.
 const BASEMAP_SOURCE = 'osm-raster';
 
+// Clean self-contained cartographic style without `glyphs` and without eager
+// third-party tile requests so the map loads cleanly offline or behind proxies.
+// Users on open networks can enable the OSM raster basemap with one click.
 const BASE_STYLE: StyleSpecification = {
   version: 8,
-  sources: {
-    [BASEMAP_SOURCE]: {
-      type: 'raster',
-      tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
-      tileSize: 256,
-      maxzoom: 19,
-      attribution: '© OpenStreetMap contributors',
-    },
-  },
+  sources: {},
   layers: [
-    // A pale backdrop shows through while tiles load, so the map never flashes
-    // black before OSM arrives.
-    { id: 'background', type: 'background', paint: { 'background-color': '#eef1f4' } },
-    { id: BASEMAP_SOURCE, type: 'raster', source: BASEMAP_SOURCE },
+    { id: 'background', type: 'background', paint: { 'background-color': '#eaf0f6' } },
   ],
 };
 
-/** A downstream chevron, drawn at runtime.
- *
- * The style carries no `glyphs` URL — adding one would mean depending on a font
- * server, and a bad value aborts the whole style load. Icons need no glyphs, so
- * the arrow is generated as image data instead of set as a text character.
- */
 function flowArrowImage(size = 24): ImageData {
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d')!;
-  // White on a dark outline. The arrow sits ON the reach line, which is dark
-  // blue, so a dark arrow disappears into it — the chevron has to be the
-  // lighter of the two.
   ctx.fillStyle = '#ffffff';
   ctx.strokeStyle = '#0b2f4a';
   ctx.lineWidth = size * 0.11;
   ctx.lineJoin = 'round';
   ctx.beginPath();
-  // Points along +x, which is the direction the line is digitised in.
   ctx.moveTo(size * 0.16, size * 0.18);
   ctx.lineTo(size * 0.88, size * 0.5);
   ctx.lineTo(size * 0.16, size * 0.82);
@@ -121,12 +99,15 @@ export interface MapHandles {
   setLayerVisible(layer: LayerName, visible: boolean): void;
   isLayerVisible(layer: LayerName): boolean;
   visibleLayers(): LayerName[];
+  setOfficialOnly(enabled: boolean): Promise<void>;
   setRegion(geometry: GeoJSON.Geometry | null): void;
   setHighlight(featureIds: string[]): void;
   setResultLayer(name: string, collection: GeoJSON.FeatureCollection | null): void;
   fitBounds(bbox: [number, number, number, number]): void;
+  resetView(): void;
   setBasemap(enabled: boolean): void;
-  setStressHeatmap(byFeatureId: Record<string, number> | null): void;
+  setWaterLossOverlay(byMarzId: Record<string, number> | null): void;
+  setDistrictCutoffOverlay(byDistrictId: Record<string, string> | null): Promise<void>;
   viewport(): { west: number; south: number; east: number; north: number };
   featureById(id: string): GeoJSON.Feature | undefined;
 }
@@ -139,7 +120,7 @@ export async function createMap(
     container,
     style: BASE_STYLE,
     bounds: ARMENIA_BOUNDS,
-    fitBoundsOptions: { padding: 40 },
+    fitBoundsOptions: { padding: 36 },
     attributionControl: false,
   });
 
@@ -147,12 +128,9 @@ export async function createMap(
   map.addControl(
     new maplibregl.AttributionControl({
       customAttribution:
-        'Basemap © OpenStreetMap contributors · Boundaries © geoBoundaries (CC BY) · '
-        + 'Hydrography & permit-holder candidates © OpenStreetMap (ODbL) · '
-        + 'Flow network © HydroSHEDS/HydroRIVERS · '
-        + 'Weather stations © NOAA GHCN · Rainfall © CHIRPS/WFP (CC BY) · '
-        + 'Yerevan infrastructure © Yerevan Municipality · Groundwater © UNEP/GRID-Geneva · '
-        + 'ERA5-Land/GloFAS via Open-Meteo (modelled) · Climate reference locations derived',
+        'Armstat · RA Water Committee / PSRC · Yerevan Municipality · '
+        + 'HydroSHEDS/HydroRIVERS · OpenStreetMap (ODbL) · geoBoundaries (CC BY) · '
+        + 'NOAA GHCN · CHIRPS/WFP · UNEP/GRID-Geneva · ERA5-Land/GloFAS',
     }),
     'bottom-right',
   );
@@ -160,6 +138,7 @@ export async function createMap(
 
   await new Promise<void>((resolve) => map.on('load', () => resolve()));
 
+  let officialOnlyMode = false;
   const collections = new Map<LayerName, GeoJSON.FeatureCollection>();
   const featureIndex = new Map<string, GeoJSON.Feature>();
   const visible = new Set<LayerName>(
@@ -176,28 +155,23 @@ export async function createMap(
     }
   };
 
-  // Only the layers that start visible get their geometry now. Loading all ten
-  // eagerly pushed ~174k vertices into GPU buffers on page load, which was
-  // enough to lose the WebGL context — and once a page loses it, Chrome blocks
-  // it from getting another. Hidden layers get an empty source of the right
-  // name so the style below is valid; their data arrives on first toggle.
   const eager = LAYER_ORDER.filter((layer) => !DEFAULT_HIDDEN.includes(layer));
-  const loaded = await Promise.all(eager.map((layer) => fetchLayer(layer)));
+  const loaded = await Promise.all(eager.map((layer) => fetchLayer(layer, officialOnlyMode)));
   eager.forEach((layer, index) => indexCollection(layer, loaded[index]));
 
   const pending = new Map<LayerName, Promise<void>>();
-  const ensureLoaded = (layer: LayerName): Promise<void> => {
-    if (collections.has(layer)) return Promise.resolve();
+  const ensureLoaded = (layer: LayerName, forceReload = false): Promise<void> => {
+    if (!forceReload && collections.has(layer)) return Promise.resolve();
     let inflight = pending.get(layer);
-    if (!inflight) {
-      inflight = fetchLayer(layer)
+    if (!inflight || forceReload) {
+      inflight = fetchLayer(layer, officialOnlyMode)
         .then((collection) => {
           indexCollection(layer, collection);
           const source = map.getSource(layer) as maplibregl.GeoJSONSource | undefined;
           source?.setData(collection);
+          pending.delete(layer);
         })
         .catch((error) => {
-          // A failed deferred load must not leave the layer permanently stuck.
           pending.delete(layer);
           throw error;
         });
@@ -210,13 +184,10 @@ export async function createMap(
     map.addSource(layer, {
       type: 'geojson',
       data: collections.get(layer) ?? empty,
-      // feature-state requires stable feature ids; the scenario heatmap writes
-      // per-marz values onto the admin source through it.
       generateId: true,
     });
   });
 
-  // Region, highlight and result overlays are always present but start empty.
   map.addSource('region', { type: 'geojson', data: empty });
   map.addSource('highlight', { type: 'geojson', data: empty });
   map.addSource('result', { type: 'geojson', data: empty });
@@ -229,28 +200,112 @@ export async function createMap(
   addOverlayLayers(map);
 
   const interactive = [
-    'admin-fill', 'districts-fill', 'groundwater-fill', 'groundwater-line',
-    'reaches-line', 'rivers-line', 'lakes-fill', 'reservoirs-fill',
-    'utilities-fill', 'utilities-line', 'utilities-circle',
-    'settlements-circle', 'stations-circle', 'gauges-circle',
+    'residential-permits-circle',
     'permit-locations-circle',
+    'gauges-circle',
+    'stations-circle',
+    'settlements-circle',
+    'utilities-circle',
+    'utilities-line',
+    'utilities-fill',
+    'reservoirs-fill',
+    'lakes-fill',
+    'rivers-line',
+    'reaches-line',
+    'groundwater-line',
+    'groundwater-fill',
+    'districts-fill',
+    'admin-fill',
   ];
 
   map.on('click', (event) => {
     const hits = map.queryRenderedFeatures(event.point, { layers: interactive });
     if (!hits.length) return;
-    // Points and lines sit above polygons, so the first hit is the most specific.
     const id = (hits[0].properties as { id?: string } | null)?.id;
     if (id) onFeatureClick(id);
+  });
+
+  const hoverPopup = new maplibregl.Popup({
+    closeButton: false,
+    closeOnClick: false,
+    offset: 12,
+    maxWidth: '280px',
   });
 
   map.on('mousemove', (event) => {
     const hits = map.queryRenderedFeatures(event.point, { layers: interactive });
     map.getCanvas().style.cursor = hits.length ? 'pointer' : '';
+    if (!hits.length) {
+      hoverPopup.remove();
+      return;
+    }
+    const props = (hits[0].properties ?? {}) as Record<string, unknown>;
+    const title = String(props.name || props.id || '');
+    if (!title) {
+      hoverPopup.remove();
+      return;
+    }
+    const extra: string[] = [];
+    if (props.water_demand_norm_m3_year) {
+      const mcm = Number(props.water_demand_norm_m3_year) / 1e6;
+      extra.push(`${mcm.toFixed(3)} mln m³/yr (SNiP norm)`);
+    }
+    if (props.cutoff_risk_level) {
+      extra.push(`Risk: ${String(props.cutoff_risk_level).toUpperCase()}`);
+    } else if (props.discharge_avg_m3s) {
+      extra.push(`${Number(props.discharge_avg_m3s).toFixed(2)} m³/s avg`);
+    } else if (props.layer) {
+      extra.push(String(props.layer));
+    }
+    const safeTitle = title.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const safeExtra = extra.join(' · ').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    hoverPopup
+      .setLngLat(event.lngLat)
+      .setHTML(`<div class="map-hover-tip"><strong>${safeTitle}</strong>${safeExtra ? `<div class="muted tiny">${safeExtra}</div>` : ''}</div>`)
+      .addTo(map);
+  });
+
+  map.on('mouseleave', 'admin-fill', () => {
+    hoverPopup.remove();
   });
 
   const setData = (source: string, data: GeoJSON.FeatureCollection | GeoJSON.Feature) => {
     (map.getSource(source) as maplibregl.GeoJSONSource).setData(data);
+  };
+
+  let lastWaterLossState: Record<string, number> | null = null;
+  let lastDistrictCutoffState: Record<string, string> | null = null;
+
+  const applyWaterLossState = (byMarzId: Record<string, number> | null) => {
+    const on = byMarzId !== null;
+    for (const id of ['water-loss-fill', 'water-loss-outline']) {
+      if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
+    }
+    const collection = collections.get('admin');
+    if (!collection) return;
+    collection.features.forEach((feature, index) => {
+      const key = (feature.properties as { id?: string } | null)?.id;
+      const value = on && key && byMarzId[key] !== undefined ? byMarzId[key] : -1;
+      map.setFeatureState({ source: 'admin', id: index }, { loss_pct: value });
+    });
+  };
+
+  const applyDistrictCutoffState = (byDistrictId: Record<string, string> | null) => {
+    const on = byDistrictId !== null;
+    for (const id of ['district-risk-fill', 'district-risk-outline']) {
+      if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
+    }
+    const collection = collections.get('districts');
+    if (!collection) return;
+    const rankMap: Record<string, number> = { low: 1, moderate: 2, elevated: 3, high: 4 };
+    collection.features.forEach((feature, index) => {
+      const key = (feature.properties as { id?: string } | null)?.id;
+      const riskLevel = on && key ? byDistrictId[key] : undefined;
+      map.setFeatureState(
+        { source: 'districts', id: index },
+        { risk_rank: riskLevel ? (rankMap[riskLevel] ?? 0) : 0 },
+      );
+    });
   };
 
   return {
@@ -259,8 +314,6 @@ export async function createMap(
     setLayerVisible(layer, isVisible) {
       if (isVisible) visible.add(layer);
       else visible.delete(layer);
-      // Fetch on first reveal. The toggle itself stays synchronous; the
-      // geometry appears when it arrives.
       if (isVisible) void ensureLoaded(layer);
       for (const id of layerIdsFor(layer)) {
         if (map.getLayer(id)) {
@@ -271,6 +324,16 @@ export async function createMap(
 
     isLayerVisible: (layer) => visible.has(layer),
     visibleLayers: () => LAYER_ORDER.filter((layer) => visible.has(layer)),
+
+    async setOfficialOnly(enabled) {
+      officialOnlyMode = enabled;
+      const loadedLayers = [...collections.keys()];
+      collections.clear();
+      pending.clear();
+      await Promise.all(loadedLayers.map((layer) => ensureLoaded(layer, true)));
+      if (lastWaterLossState) applyWaterLossState(lastWaterLossState);
+      if (lastDistrictCutoffState) applyDistrictCutoffState(lastDistrictCutoffState);
+    },
 
     setRegion(geometry) {
       setData(
@@ -290,17 +353,12 @@ export async function createMap(
       const features = collect();
       setData('highlight', { type: 'FeatureCollection', features });
 
-      // The agent can name a feature from a layer the user never opened, so
-      // its geometry is not in the index yet. Pull in whatever is still
-      // deferred and redraw, rather than silently highlighting nothing.
       if (features.length < featureIds.length) {
         const missing = LAYER_ORDER.filter((layer) => !collections.has(layer));
         if (missing.length) {
           void Promise.all(missing.map((layer) => ensureLoaded(layer)))
             .then(() => setData('highlight', { type: 'FeatureCollection', features: collect() }))
-            .catch(() => {
-              /* highlighting is best-effort; the answer text still stands */
-            });
+            .catch(() => {});
         }
       }
     },
@@ -310,32 +368,57 @@ export async function createMap(
     },
 
     fitBounds(bbox) {
-      map.fitBounds(bbox, { padding: 80, maxZoom: 12, duration: 700 });
+      map.fitBounds(bbox, { padding: 72, maxZoom: 13.5, duration: 650 });
     },
 
-    setStressHeatmap(byFeatureId) {
-      const on = byFeatureId !== null;
-      for (const id of ['stress-fill', 'stress-outline']) {
-        if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
+    resetView() {
+      map.fitBounds(ARMENIA_BOUNDS, { padding: 36, duration: 500 });
+    },
+
+    setWaterLossOverlay(byMarzId) {
+      lastWaterLossState = byMarzId;
+      applyWaterLossState(byMarzId);
+    },
+
+    async setDistrictCutoffOverlay(byDistrictId) {
+      lastDistrictCutoffState = byDistrictId;
+      if (byDistrictId) {
+        await ensureLoaded('districts');
+        visible.add('districts');
+        for (const id of layerIdsFor('districts')) {
+          if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', 'visible');
+        }
+        await ensureLoaded('residential_permits');
+        visible.add('residential_permits');
+        for (const id of layerIdsFor('residential_permits')) {
+          if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', 'visible');
+        }
+        applyDistrictCutoffState(byDistrictId);
+        map.fitBounds(YEREVAN_BOUNDS, { padding: 48, duration: 700 });
+      } else {
+        applyDistrictCutoffState(null);
       }
-      // feature-state needs the source feature's own id, so the admin features
-      // are matched by their index in the loaded collection.
-      const collection = collections.get('admin');
-      if (!collection) return;
-      collection.features.forEach((feature, index) => {
-        const key = (feature.properties as { id?: string } | null)?.id;
-        const value = on && key ? byFeatureId[key] : undefined;
-        map.setFeatureState(
-          { source: 'admin', id: index },
-          { stress: value === undefined ? -1 : value },
-        );
-      });
     },
 
     setBasemap(enabled) {
-      // The basemap ships in the base style now, so this only hides it.
-      if (map.getLayer(BASEMAP_SOURCE)) {
-        map.setLayoutProperty(BASEMAP_SOURCE, 'visibility', enabled ? 'visible' : 'none');
+      if (enabled) {
+        if (!map.getSource(BASEMAP_SOURCE)) {
+          map.addSource(BASEMAP_SOURCE, {
+            type: 'raster',
+            tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
+            tileSize: 256,
+            maxzoom: 19,
+            attribution: '© OpenStreetMap contributors',
+          });
+          map.addLayer(
+            { id: BASEMAP_SOURCE, type: 'raster', source: BASEMAP_SOURCE },
+            'admin-fill',
+          );
+        } else if (map.getLayer(BASEMAP_SOURCE)) {
+          map.setLayoutProperty(BASEMAP_SOURCE, 'visibility', 'visible');
+        }
+      } else if (map.getLayer(BASEMAP_SOURCE)) {
+        map.setLayoutProperty(BASEMAP_SOURCE, 'visibility', 'none');
       }
     },
 
@@ -357,6 +440,10 @@ function layerIdsFor(layer: LayerName): string[] {
   switch (layer) {
     case 'admin':
       return ['admin-fill', 'admin-line'];
+    case 'districts':
+      return ['districts-fill', 'districts-line'];
+    case 'residential_permits':
+      return ['residential-permits-halo', 'residential-permits-circle'];
     case 'reaches':
       return ['reaches-line', 'reaches-arrow'];
     case 'rivers':
@@ -373,8 +460,6 @@ function layerIdsFor(layer: LayerName): string[] {
       return ['groundwater-fill', 'groundwater-line'];
     case 'utilities':
       return ['utilities-fill', 'utilities-area-line', 'utilities-line', 'utilities-circle'];
-    case 'districts':
-      return ['districts-fill', 'districts-line'];
     case 'settlements':
       return ['settlements-circle'];
     case 'permit_locations':
@@ -383,57 +468,106 @@ function layerIdsFor(layer: LayerName): string[] {
 }
 
 function addDataLayers(map: MapLibreMap): void {
-  // Transparent, not filled. This layer used to paint every marz near-opaque
-  // dark, which hid the basemap underneath — the country read as a black
-  // silhouette. It stays clickable, which is why the fill exists at all.
+  // Subtle crisp landmass fill so Armenia reads cleanly even without OSM raster tiles.
   map.addLayer({
     id: 'admin-fill',
     type: 'fill',
     source: 'admin',
     filter: ['==', ['get', 'admin_level'], 'marz'],
-    paint: { 'fill-color': '#ffffff', 'fill-opacity': 0.01 },
+    paint: { 'fill-color': '#ffffff', 'fill-opacity': 0.85 },
   });
-  // Scenario choropleth. Drawn over admin but under every water layer, so the
-  // rivers and lakes it is meant to explain stay legible on top of it.
+
+  // Real Armstat 2023 water transit-loss % choropleth per marz (0% to 70%).
   map.addLayer({
-    id: 'stress-fill',
+    id: 'water-loss-fill',
     type: 'fill',
     source: 'admin',
     layout: { visibility: 'none' },
     filter: ['==', ['get', 'admin_level'], 'marz'],
     paint: {
-      // 'stress' is written onto the admin features at runtime by
-      // setStressHeatmap; absent means transparent rather than dark.
       'fill-color': [
-        'interpolate', ['linear'], ['coalesce', ['feature-state', 'stress'], -1],
+        'interpolate',
+        ['linear'],
+        ['coalesce', ['feature-state', 'loss_pct'], -1],
         -1, 'rgba(0,0,0,0)',
-        0, '#fee5d9',
-        0.25, '#fcae91',
-        0.5, '#fb6a4a',
-        0.75, '#de2d26',
-        1, '#a50f15',
+        10, '#fef3c7',
+        25, '#fdba74',
+        38, '#fb923c',
+        45, '#ef4444',
+        65, '#991b1b',
       ],
-      'fill-opacity': ['case', ['==', ['coalesce', ['feature-state', 'stress'], -1], -1], 0, 0.72],
+      'fill-opacity': [
+        'case',
+        ['<=', ['coalesce', ['feature-state', 'loss_pct'], -1], -1],
+        0,
+        0.72,
+      ],
     },
   });
   map.addLayer({
-    id: 'stress-outline',
+    id: 'water-loss-outline',
     type: 'line',
     source: 'admin',
     layout: { visibility: 'none' },
     filter: ['==', ['get', 'admin_level'], 'marz'],
-    paint: { 'line-color': '#7f1d1d', 'line-width': 1.4, 'line-opacity': 0.9 },
+    paint: { 'line-color': '#7f1d1d', 'line-width': 1.5, 'line-opacity': 0.9 },
   });
 
   map.addLayer({
     id: 'admin-line',
     type: 'line',
     source: 'admin',
-    paint: { 'line-color': '#37485f', 'line-width': 1.1, 'line-opacity': 0.65 },
+    paint: { 'line-color': '#475569', 'line-width': 1.15, 'line-opacity': 0.72 },
   });
 
-  // Width encodes real modelled discharge, so the trunk network reads at a
-  // glance. Log-ish stops because discharge spans four orders of magnitude.
+  map.addLayer({
+    id: 'districts-fill',
+    type: 'fill',
+    source: 'districts',
+    layout: { visibility: 'none' },
+    paint: { 'fill-color': LAYER_COLORS.districts, 'fill-opacity': 0.1 },
+  });
+
+  // Yerevan district cutoff-risk & residential load choropleth.
+  map.addLayer({
+    id: 'district-risk-fill',
+    type: 'fill',
+    source: 'districts',
+    layout: { visibility: 'none' },
+    paint: {
+      'fill-color': [
+        'match',
+        ['coalesce', ['feature-state', 'risk_rank'], 0],
+        4, '#dc2626',
+        3, '#f97316',
+        2, '#eab308',
+        1, '#22c55e',
+        'rgba(0,0,0,0)',
+      ],
+      'fill-opacity': [
+        'case',
+        ['==', ['coalesce', ['feature-state', 'risk_rank'], 0], 0],
+        0,
+        0.48,
+      ],
+    },
+  });
+  map.addLayer({
+    id: 'district-risk-outline',
+    type: 'line',
+    source: 'districts',
+    layout: { visibility: 'none' },
+    paint: { 'line-color': '#7c2d12', 'line-width': 2, 'line-opacity': 0.95 },
+  });
+
+  map.addLayer({
+    id: 'districts-line',
+    type: 'line',
+    source: 'districts',
+    layout: { visibility: 'none' },
+    paint: { 'line-color': LAYER_COLORS.districts, 'line-width': 1.2, 'line-opacity': 0.85 },
+  });
+
   map.addLayer({
     id: 'reaches-line',
     type: 'line',
@@ -443,20 +577,12 @@ function addDataLayers(map: MapLibreMap): void {
       'line-color': LAYER_COLORS.reaches,
       'line-width': [
         'interpolate', ['linear'], ['get', 'discharge_avg_m3s'],
-        0, 1.2,
-        1, 2.0,
-        10, 3.4,
-        50, 5.2,
-        100, 7,
+        0, 1.2, 1, 2.0, 10, 3.4, 50, 5.2, 100, 7,
       ],
       'line-opacity': 0.9,
     },
   });
 
-  // Flow direction. HydroRIVERS digitises every reach downstream — verified
-  // against NEXT_DOWN, 378 reaches agreeing and none disagreeing — so an icon
-  // laid along the line points the way the water actually goes. Arrows only
-  // appear once zoomed in enough to tell them apart.
   map.addLayer({
     id: 'reaches-arrow',
     type: 'symbol',
@@ -470,7 +596,6 @@ function addDataLayers(map: MapLibreMap): void {
       'icon-size': ['interpolate', ['linear'], ['zoom'], 7, 0.45, 11, 0.8, 15, 1.1],
       'icon-allow-overlap': false,
       'icon-ignore-placement': false,
-      // Rotate with the map, not the screen, so arrows follow the channel.
       'icon-rotation-alignment': 'map',
       'icon-pitch-alignment': 'map',
     },
@@ -482,9 +607,8 @@ function addDataLayers(map: MapLibreMap): void {
     source: 'rivers',
     paint: {
       'line-color': LAYER_COLORS.rivers,
-      // Thicker at higher zoom so the network stays readable when zoomed out.
       'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1.0, 10, 2.4, 14, 4.2],
-      'line-opacity': 0.95,
+      'line-opacity': 0.92,
     },
   });
 
@@ -492,7 +616,7 @@ function addDataLayers(map: MapLibreMap): void {
     id: 'lakes-fill',
     type: 'fill',
     source: 'lakes',
-    paint: { 'fill-color': LAYER_COLORS.lakes, 'fill-opacity': 0.75 },
+    paint: { 'fill-color': LAYER_COLORS.lakes, 'fill-opacity': 0.78 },
   });
   map.addLayer({
     id: 'lakes-line',
@@ -505,7 +629,7 @@ function addDataLayers(map: MapLibreMap): void {
     id: 'reservoirs-fill',
     type: 'fill',
     source: 'reservoirs',
-    paint: { 'fill-color': LAYER_COLORS.reservoirs, 'fill-opacity': 0.8 },
+    paint: { 'fill-color': LAYER_COLORS.reservoirs, 'fill-opacity': 0.82 },
   });
   map.addLayer({
     id: 'reservoirs-line',
@@ -514,13 +638,6 @@ function addDataLayers(map: MapLibreMap): void {
     paint: { 'line-color': '#0f766e', 'line-width': 1.3 },
   });
 
-  // The national aquifer polygons are a geological map: 204 units tiling 98.8%
-  // of Armenia wall to wall. Filling them painted the entire country one
-  // colour, which said nothing — every point is over some aquifer. Only their
-  // OUTLINES are drawn, so the layer shows where units divide.
-  //
-  // The localised features are the ones worth filling: Yerevan's shallow
-  // groundwater bands, which cover a small part of one city.
   map.addLayer({
     id: 'groundwater-fill',
     type: 'fill',
@@ -535,49 +652,17 @@ function addDataLayers(map: MapLibreMap): void {
     source: 'groundwater',
     layout: { visibility: 'none' },
     paint: {
-      // Fault and mineral-water discharge zones are the actual groundwater
-      // features, so they read strongly; aquifer unit boundaries stay faint.
       'line-color': [
         'match', ['get', 'subtype'],
         'zone', '#c2410c',
         'shallow_zone', '#2f8f6f',
-        /* aquifer */ '#9a7b4f',
+        '#9a7b4f',
       ],
-      'line-width': [
-        'match', ['get', 'subtype'],
-        'zone', 2.0,
-        'shallow_zone', 1.0,
-        0.6,
-      ],
-      'line-opacity': [
-        'match', ['get', 'subtype'],
-        'zone', 0.95,
-        'shallow_zone', 0.9,
-        0.45,
-      ],
+      'line-width': ['match', ['get', 'subtype'], 'zone', 2.0, 'shallow_zone', 1.0, 0.6],
+      'line-opacity': ['match', ['get', 'subtype'], 'zone', 0.95, 'shallow_zone', 0.9, 0.45],
     },
   });
 
-  map.addLayer({
-    id: 'districts-fill',
-    type: 'fill',
-    source: 'districts',
-    layout: { visibility: 'none' },
-    paint: { 'fill-color': LAYER_COLORS.districts, 'fill-opacity': 0.12 },
-  });
-  map.addLayer({
-    id: 'districts-line',
-    type: 'line',
-    source: 'districts',
-    layout: { visibility: 'none' },
-    paint: { 'line-color': LAYER_COLORS.districts, 'line-width': 1.1, 'line-opacity': 0.9 },
-  });
-
-  // 743 of the 1,862 utility features are pipes — mains, conduits, sewers and
-  // storm drains. They were being buried under 177 area polygons drawn in one
-  // flat pink at 0.35 opacity, which is what read as "pink rectangles". The
-  // areas are now outlines with only a wash of fill, and the pipes are drawn
-  // above them, coloured by what they carry.
   map.addLayer({
     id: 'utilities-fill',
     type: 'fill',
@@ -591,7 +676,7 @@ function addDataLayers(map: MapLibreMap): void {
         'unsewered_area', '#b91c1c',
         'water_source', '#2563eb',
         'protected_gorge', '#15803d',
-        /* water_land */ '#0ea5e9',
+        '#0ea5e9',
       ],
       'fill-opacity': 0.14,
     },
@@ -633,7 +718,7 @@ function addDataLayers(map: MapLibreMap): void {
         'sewer_connected', '#65a30d',
         'sewer_unconnected', '#dc2626',
         'storm_drain', '#6b7280',
-        /* irrigation_source */ '#16a34a',
+        '#16a34a',
       ],
       'line-width': ['interpolate', ['linear'], ['zoom'], 9, 1.2, 12, 2.6, 15, 4.5],
       'line-opacity': 0.95,
@@ -653,24 +738,21 @@ function addDataLayers(map: MapLibreMap): void {
     },
   });
 
-  // 1,068 places. Hamlets and villages only appear as you zoom in, so the
-  // national view stays readable while a district view shows every village.
   map.addLayer({
     id: 'settlements-circle',
     type: 'circle',
     source: 'settlements',
-    layout: { visibility: 'none' },
     paint: {
       'circle-radius': [
         'interpolate', ['linear'], ['zoom'],
-        6, ['match', ['get', 'place'], 'city', 4, 'town', 2.6, 1.1],
-        11, ['match', ['get', 'place'], 'city', 8, 'town', 6, 'village', 4, 3],
-        14, ['match', ['get', 'place'], 'city', 12, 'town', 9, 'village', 6.5, 5],
+        6, ['match', ['get', 'place'], 'city', 4, 'town', 2.4, 1.0],
+        11, ['match', ['get', 'place'], 'city', 7.5, 'town', 5.5, 'village', 3.5, 2.5],
+        14, ['match', ['get', 'place'], 'city', 11, 'town', 8, 'village', 6, 4.5],
       ],
       'circle-color': LAYER_COLORS.settlements,
-      'circle-opacity': ['interpolate', ['linear'], ['zoom'], 6, 0.5, 10, 0.9],
+      'circle-opacity': ['interpolate', ['linear'], ['zoom'], 6, 0.45, 10, 0.85],
       'circle-stroke-color': '#ffffff',
-      'circle-stroke-width': 1,
+      'circle-stroke-width': 0.8,
     },
   });
 
@@ -679,22 +761,19 @@ function addDataLayers(map: MapLibreMap): void {
     type: 'circle',
     source: 'stations',
     paint: {
-      'circle-radius': ['interpolate', ['linear'], ['zoom'], 6, 3, 10, 5.5, 14, 8],
+      'circle-radius': ['interpolate', ['linear'], ['zoom'], 6, 2.8, 10, 5, 14, 7.5],
       'circle-color': LAYER_COLORS.stations,
       'circle-stroke-color': '#ffffff',
       'circle-stroke-width': 1,
     },
   });
 
-  // Real measuring stations sit above the derived points and are drawn as a
-  // square-ish larger marker: the visual difference is the point. Stations
-  // that stopped reporting are dimmed rather than hidden.
   map.addLayer({
     id: 'gauges-circle',
     type: 'circle',
     source: 'gauges',
     paint: {
-      'circle-radius': ['interpolate', ['linear'], ['zoom'], 6, 3.5, 10, 6.5, 14, 9],
+      'circle-radius': ['interpolate', ['linear'], ['zoom'], 6, 3.3, 10, 6, 14, 8.5],
       'circle-color': LAYER_COLORS.gauges,
       'circle-opacity': ['case', ['get', 'active'], 1, 0.4],
       'circle-stroke-color': '#ffffff',
@@ -702,8 +781,55 @@ function addDataLayers(map: MapLibreMap): void {
     },
   });
 
-  // These points locate matched companies/facilities, not wells or intakes.
-  // A hollow symbol keeps that uncertainty visible on the map itself.
+  // 2020-2026 Residential Apartment Developments sized by SNiP water demand
+  // and colored by district Veolia cutoff risk level.
+  map.addLayer({
+    id: 'residential-permits-halo',
+    type: 'circle',
+    source: 'residential_permits',
+    paint: {
+      'circle-radius': [
+        'interpolate', ['linear'], ['coalesce', ['get', 'water_demand_norm_m3_year'], 20000],
+        10000, 7,
+        80000, 11,
+        250000, 15,
+        600000, 19,
+        3300000, 26,
+      ],
+      'circle-color': [
+        'match', ['get', 'cutoff_risk_level'],
+        'high', 'rgba(220, 38, 38, 0.24)',
+        'elevated', 'rgba(234, 88, 12, 0.24)',
+        'rgba(202, 138, 4, 0.22)',
+      ],
+      'circle-stroke-width': 0,
+    },
+  });
+  map.addLayer({
+    id: 'residential-permits-circle',
+    type: 'circle',
+    source: 'residential_permits',
+    paint: {
+      'circle-radius': [
+        'interpolate', ['linear'], ['coalesce', ['get', 'water_demand_norm_m3_year'], 20000],
+        10000, 4.5,
+        80000, 6.5,
+        250000, 8.5,
+        600000, 11,
+        3300000, 14.5,
+      ],
+      'circle-color': [
+        'match', ['get', 'cutoff_risk_level'],
+        'high', '#dc2626',
+        'elevated', '#ea580c',
+        'moderate', '#ca8a04',
+        '#b91c1c',
+      ],
+      'circle-stroke-color': '#ffffff',
+      'circle-stroke-width': 1.6,
+    },
+  });
+
   map.addLayer({
     id: 'permit-locations-circle',
     type: 'circle',
@@ -711,7 +837,7 @@ function addDataLayers(map: MapLibreMap): void {
     layout: { visibility: 'none' },
     paint: {
       'circle-radius': ['interpolate', ['linear'], ['zoom'], 8, 4, 12, 7, 15, 10],
-      'circle-color': 'rgba(255,123,114,0.2)',
+      'circle-color': 'rgba(225,29,72,0.18)',
       'circle-stroke-color': LAYER_COLORS.permit_locations,
       'circle-stroke-width': 2,
     },
@@ -724,27 +850,27 @@ function addOverlayLayers(map: MapLibreMap): void {
     type: 'fill',
     source: 'result',
     filter: ['==', ['geometry-type'], 'Polygon'],
-    paint: { 'fill-color': '#c678f5', 'fill-opacity': 0.35 },
+    paint: { 'fill-color': '#9333ea', 'fill-opacity': 0.28 },
   });
   map.addLayer({
     id: 'result-line',
     type: 'line',
     source: 'result',
-    paint: { 'line-color': '#c678f5', 'line-width': 2.5 },
+    paint: { 'line-color': '#9333ea', 'line-width': 2.6 },
   });
   map.addLayer({
     id: 'result-circle',
     type: 'circle',
     source: 'result',
     filter: ['==', ['geometry-type'], 'Point'],
-    paint: { 'circle-radius': 7, 'circle-color': '#c678f5', 'circle-stroke-color': '#fff', 'circle-stroke-width': 1.5 },
+    paint: { 'circle-radius': 7, 'circle-color': '#9333ea', 'circle-stroke-color': '#fff', 'circle-stroke-width': 1.5 },
   });
 
   map.addLayer({
     id: 'highlight-line',
     type: 'line',
     source: 'highlight',
-    paint: { 'line-color': '#ffd166', 'line-width': 4, 'line-opacity': 0.95 },
+    paint: { 'line-color': '#f59e0b', 'line-width': 4.5, 'line-opacity': 0.95 },
   });
   map.addLayer({
     id: 'highlight-circle',
@@ -752,9 +878,9 @@ function addOverlayLayers(map: MapLibreMap): void {
     source: 'highlight',
     filter: ['==', ['geometry-type'], 'Point'],
     paint: {
-      'circle-radius': 11,
-      'circle-color': 'rgba(255,209,102,0.25)',
-      'circle-stroke-color': '#ffd166',
+      'circle-radius': 12,
+      'circle-color': 'rgba(245,158,11,0.28)',
+      'circle-stroke-color': '#d97706',
       'circle-stroke-width': 3,
     },
   });
@@ -763,12 +889,12 @@ function addOverlayLayers(map: MapLibreMap): void {
     id: 'region-fill',
     type: 'fill',
     source: 'region',
-    paint: { 'fill-color': '#5ce1e6', 'fill-opacity': 0.1 },
+    paint: { 'fill-color': '#0d9488', 'fill-opacity': 0.12 },
   });
   map.addLayer({
     id: 'region-line',
     type: 'line',
     source: 'region',
-    paint: { 'line-color': '#5ce1e6', 'line-width': 2, 'line-dasharray': [2, 1.5] },
+    paint: { 'line-color': '#0d9488', 'line-width': 2.2, 'line-dasharray': [2, 1.5] },
   });
 }
